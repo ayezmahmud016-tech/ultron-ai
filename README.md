@@ -168,3 +168,41 @@ The API now also exposes owner-authenticated routes:
 The default API process starts with an empty agent registry. A deployment must inject a configured core with reviewed adapters using `configure_core(core, signer)`; arbitrary code, skill uploads, shell access, and adapter registration are deliberately not exposed as public API endpoints. The default core database path is `ULTRON_CORE_DB` (or `data/ultron-core.sqlite3`).
 
 These are API integration foundations, not a deployed public service. Before remote exposure, add rate limiting, MFA, refresh-token reuse detection, CSRF protections for browser clients, TLS, device/session management, and production observability.
+
+## Supervised worker runtime (Phase 7 foundation)
+
+`ultron_core.runtime.WorkerSupervisor` adds a bounded, in-process worker pool:
+- Polls the core for planned tasks and approved tasks.
+- Dispatches work concurrently up to a configured limit (1–32 workers).
+- Uses the existing atomic SQLite task claim before adapter execution.
+- Reports worker health counters without exposing task payloads or exception text.
+- Requires a SQLite-backed core; the runtime refuses to start against an in-memory core.
+
+The runtime is created and started only by trusted deployment bootstrap code, after reviewed adapters and agent registrations have been loaded. The public API does not accept adapter code or start arbitrary workers. An authenticated `GET /v1/runtime` endpoint reports whether a supervisor has been configured and its health.
+
+Example trusted bootstrap (illustrative; supply only reviewed adapter objects from deployment code):
+
+```python
+import os
+from ultron_core import AgentBlueprint, AgentFactory, ApprovalTokenSigner, SupremeAgentCore
+from ultron_core.persistence import SQLiteStore
+from ultron_core.runtime import build_supervisor
+from ultron_api.main import configure_core, configure_worker_supervisor
+
+core = SupremeAgentCore(store=SQLiteStore(os.environ["ULTRON_CORE_DB"]))
+factory = AgentFactory(
+    core,
+    trusted_adapters={"reviewed_adapter": ReviewedAdapter()},
+    adapter_capabilities={"reviewed_adapter": frozenset({"research"})},
+)
+factory.create(AgentBlueprint(
+    agent_id="research", display_name="Research Agent",
+    adapter_key="reviewed_adapter", capabilities=frozenset({"research"}),
+))
+configure_core(core, ApprovalTokenSigner(os.environ["ULTRON_APPROVAL_HMAC_SECRET"]))
+configure_worker_supervisor(build_supervisor(core, max_workers=4), start=True)
+```
+
+`ReviewedAdapter` above is a deployment-owned class, not an automatically downloaded skill. No real adapter is bundled or registered by default, so a clean API install reports `not_configured` and performs no background work.
+
+This is a single-host, in-process worker foundation, not a production distributed queue. A worker process crash may leave a task in `running`; ULTRON deliberately does not replay it automatically because a side effect may already have happened. Operators must reconcile it before retrying. Hard cancellation of an executing Python thread, distributed leases/heartbeats, automatic process restart, durable event streaming, metrics/alerts, and production deployment orchestration remain future work. A graceful shutdown waits for active adapter calls; adapter implementations must enforce their own network and operation timeouts.
