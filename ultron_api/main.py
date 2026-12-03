@@ -14,11 +14,13 @@ from ultron_core.auth import AuthenticationError, OwnerAuthService
 from ultron_core import Action, ApprovalTokenSigner, SupremeAgentCore
 from ultron_core.persistence import SQLiteStore
 from ultron_core.policy import PolicyError
+from ultron_core.runtime import WorkerSupervisor
 
 app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
 _core: SupremeAgentCore | None = None
 _signer: ApprovalTokenSigner | None = None
+_worker_supervisor: WorkerSupervisor | None = None
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -50,6 +52,14 @@ def configure_core(core: SupremeAgentCore, signer: ApprovalTokenSigner | None = 
     """Inject the deployment's preconfigured core and optional approval signer."""
     global _core, _signer
     _core, _signer = core, signer
+
+
+def configure_worker_supervisor(supervisor: WorkerSupervisor, *, start: bool = True) -> None:
+    """Attach a supervisor created by trusted deployment bootstrap code."""
+    global _worker_supervisor
+    _worker_supervisor = supervisor
+    if start:
+        supervisor.start()
 
 
 def approval_signer() -> ApprovalTokenSigner:
@@ -128,6 +138,13 @@ def logout(body: RefreshBody, owner: dict = Depends(current_owner)):
 @app.get("/v1/owner/me")
 def owner_me(owner: dict = Depends(current_owner)):
     return {"owner_id": owner["owner_id"], "username": owner["username"], "role": "owner"}
+
+
+@app.get("/v1/runtime")
+def runtime_status(owner: dict = Depends(current_owner)):
+    if _worker_supervisor is None:
+        return {"configured": False, "status": "not_configured"}
+    return {"configured": True, **_worker_supervisor.health()}
 
 
 @app.get("/v1/agents")
