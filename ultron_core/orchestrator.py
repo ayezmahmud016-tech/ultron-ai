@@ -156,6 +156,17 @@ class SupremeAgentCore:
                      status=task.status.value, success=result.success)
         return result
 
+
+    def list_agents(self) -> tuple[Mapping[str, Any], ...]:
+        """Return safe agent metadata; adapters and private data are never exposed."""
+        return tuple({
+            "agent_id": agent.agent_id,
+            "display_name": agent.display_name,
+            "workspace_id": agent.workspace_id,
+            "capabilities": sorted(agent.capabilities),
+            "enabled": agent.enabled,
+        } for agent in self._agents.values())
+
     def get_task(self, task_id: str) -> Task:
         return self._get_task(task_id)
 
