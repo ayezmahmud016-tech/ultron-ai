@@ -138,6 +138,45 @@ class SQLiteStore:
             item["input"] = json.loads(item.pop("input_json"))
             return item
 
+
+    def list_pending_task_records(self, limit: int = 100) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT * FROM tasks WHERE status IN ('planned','awaiting_approval')
+                   ORDER BY created_at LIMIT ?""", (limit,)
+            ).fetchall()
+            records = []
+            for row in rows:
+                item = dict(row)
+                item["input"] = json.loads(item.pop("input_json"))
+                records.append(item)
+            return records
+
+    def list_workspace_grants(self) -> list[dict[str, Any]]:
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT * FROM workspace_grants ORDER BY created_at"
+            ).fetchall()
+            records = []
+            for row in rows:
+                item = dict(row)
+                item["operations"] = json.loads(item.pop("operations_json"))
+                records.append(item)
+            return records
+
+    def get_approval_record(self, task_id: str) -> dict[str, Any] | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM approvals WHERE task_id=?", (task_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            item = dict(row)
+            item["approved"] = bool(item["approved"])
+            return item
+
     def list_pending_tasks(self, limit: int = 100) -> list[dict[str, Any]]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
