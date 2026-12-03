@@ -64,5 +64,53 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertTrue(any(e["event_type"] == "task_finished"
                             for e in self.store.list_audit_events()))
 
+
+    def test_pending_task_recovers_after_new_core_instance(self):
+        from ultron_core import Action, AgentRegistration, SupremeAgentCore
+
+        class Adapter:
+            def run(self, payload):
+                return {"success": True, "output": {"resumed": True}}
+
+        first = SupremeAgentCore(store=self.store)
+        registration = AgentRegistration(
+            agent_id="resume-agent", display_name="Resume Agent",
+            workspace_id="ws-resume", capabilities=frozenset({"summarize"}),
+            adapter=Adapter())
+        first.register_agent(registration)
+        original = first.create_task(owner_request_id="restart-test",
+            agent_id="resume-agent", capability="summarize",
+            action=Action.READ, input_data={"text": "hello"})
+
+        restarted = SupremeAgentCore(store=self.store)
+        restarted.register_agent(registration)
+        count = restarted.restore_pending_state()
+        self.assertEqual(count, 1)
+        recovered = restarted.get_task(original.task_id)
+        self.assertEqual(recovered.status.value, "planned")
+        self.assertTrue(restarted.dispatch(recovered.task_id).success)
+
+    def test_running_task_is_not_replayed_by_pending_recovery(self):
+        from ultron_core import Action, AgentRegistration, SupremeAgentCore
+
+        class Adapter:
+            def run(self, payload):
+                return {"success": True}
+
+        self.store.register_agent(agent_id="crash-agent", display_name="Crash Agent",
+            workspace_id="ws-crash", capabilities={"work"}, enabled=True, created_at=1)
+        running = self.make_task("interrupted", "running")
+        running.agent_id = "crash-agent"
+        running.workspace_id = "ws-crash"
+        running.capability = "work"
+        self.store.save_task(running, created_at=2, updated_at=2)
+
+        restarted = SupremeAgentCore(store=self.store)
+        restarted.register_agent(AgentRegistration(
+            agent_id="crash-agent", display_name="Crash Agent",
+            workspace_id="ws-crash", capabilities=frozenset({"work"}),
+            adapter=Adapter()))
+        self.assertEqual(restarted.restore_pending_state(), 0)
+
 if __name__ == "__main__":
     unittest.main()
