@@ -77,6 +77,7 @@ class OwnerAuthService:
         salt = secrets.token_bytes(16)
         digest = _password_hash(password, salt)
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
             count = db.execute("SELECT COUNT(*) FROM owners").fetchone()[0]
             if count:
                 raise RuntimeError("An owner account already exists; bootstrap is disabled")
