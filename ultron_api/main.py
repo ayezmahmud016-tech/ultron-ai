@@ -4,7 +4,7 @@ import os
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
-from .auth import AuthenticationError, OwnerAuthService
+from ultron_core.auth import AuthenticationError, OwnerAuthService
 
 app = FastAPI(title="ULTRON API", version="0.1.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
