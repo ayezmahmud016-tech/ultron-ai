@@ -207,3 +207,9 @@ configure_worker_supervisor(build_supervisor(core, max_workers=4), start=True)
 `ReviewedAdapter` above is a deployment-owned class, not an automatically downloaded skill. No real adapter is bundled or registered by default, so a clean API install reports `not_configured` and performs no background work.
 
 This is a single-host, in-process worker foundation, not a production distributed queue. A worker process crash may leave a task in `running`; ULTRON deliberately does not replay it automatically because a side effect may already have happened. Operators must reconcile it before retrying. Hard cancellation of an executing Python thread, distributed leases/heartbeats, automatic process restart, durable event streaming, metrics/alerts, and production deployment orchestration remain future work. A graceful shutdown waits for active adapter calls; adapter implementations must enforce their own network and operation timeouts.
+
+## Imported skill registry (Phase 8 foundation)
+
+`ultron_core.skill_registry.SkillRegistry` validates the curated `skills/manifest.json` inventory without importing or executing any skill code. It checks repository-relative paths, file presence, HTTPS source URLs, matching skill frontmatter, unique names, and the staged review status.
+
+The authenticated `GET /v1/skills` endpoint exposes a safe inventory and review summary. The current seven upstream instruction packages remain `staged-review-required`; the registry explicitly reports `activation_enabled: false`. They can be read as guidance during development, but they are not live agents, executable plugins, or runtime capabilities. Activation requires a separate security review and trusted adapter implementation.
