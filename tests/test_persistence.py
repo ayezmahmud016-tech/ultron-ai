@@ -136,5 +136,38 @@ class SQLiteStoreTests(unittest.TestCase):
             core.record_approval_token(token, signer)
         self.assertTrue(core.dispatch(task.task_id).success)
 
+
+    def test_task_claim_is_atomic_and_exposes_expired_lease(self):
+        self.add_agent()
+        self.store.save_task(self.make_task("lease-task"), created_at=10, updated_at=10)
+        self.assertTrue(self.store.claim_task("lease-task", "worker-a",
+            lease_seconds=30, now_epoch=100))
+        self.assertFalse(self.store.claim_task("lease-task", "worker-b",
+            lease_seconds=30, now_epoch=101))
+        expired = self.store.list_expired_task_leases(now_epoch=130)
+        self.assertEqual(expired[0]["worker_id"], "worker-a")
+        self.assertTrue(self.store.release_task_lease("lease-task", "worker-a"))
+        self.assertFalse(self.store.release_task_lease("lease-task", "worker-a"))
+
+    def test_completed_dispatch_releases_worker_lease(self):
+        from ultron_core import Action, AgentRegistration, SupremeAgentCore
+
+        class Adapter:
+            def run(self, payload):
+                return {"success": True, "output": {"ok": True}}
+
+        core = SupremeAgentCore(store=self.store)
+        core.register_agent(AgentRegistration(
+            agent_id="lease-agent", display_name="Lease Agent",
+            workspace_id="ws-lease", capabilities=frozenset({"run"}),
+            adapter=Adapter()))
+        task = core.create_task(owner_request_id="lease-request",
+            agent_id="lease-agent", capability="run", action=Action.READ,
+            input_data={})
+        self.assertTrue(core.dispatch(task.task_id).success)
+        self.assertEqual(self.store.list_expired_task_leases(now_epoch=9999999999), [])
+        self.assertFalse(self.store.claim_task(task.task_id, "late-worker",
+            now_epoch=9999999999))
+
 if __name__ == "__main__":
     unittest.main()
