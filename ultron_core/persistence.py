@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Mapping
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 class SQLiteStore:
     """SQLite metadata store; database file must be access-controlled by deployment."""
@@ -79,11 +79,16 @@ class SQLiteStore:
                     nonce TEXT PRIMARY KEY, task_id TEXT NOT NULL,
                     consumed_at INTEGER NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS task_leases (
+                    task_id TEXT PRIMARY KEY REFERENCES tasks(task_id),
+                    worker_id TEXT NOT NULL, acquired_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL
+                );
             """)
             row = db.execute("SELECT version FROM schema_meta LIMIT 1").fetchone()
             if row is None:
                 db.execute("INSERT INTO schema_meta(version) VALUES (?)", (SCHEMA_VERSION,))
-            elif row["version"] == 1:
+            elif row["version"] in (1, 2):
                 db.execute("UPDATE schema_meta SET version = ?", (SCHEMA_VERSION,))
             elif row["version"] != SCHEMA_VERSION:
                 raise RuntimeError(f"Unsupported database schema {row['version']}; expected {SCHEMA_VERSION}")
@@ -140,6 +145,57 @@ class SQLiteStore:
             db.execute("INSERT INTO audit_events(event_type, timestamp, metadata_json) VALUES (?, ?, ?)",
                        (event_type, timestamp, json.dumps(dict(metadata))))
 
+
+
+    def claim_task(self, task_id: str, worker_id: str, *, lease_seconds: int = 60,
+                   now_epoch: int | None = None) -> bool:
+        """Atomically claim an approved/planned task; only one worker can win."""
+        import time
+        if not worker_id or not 1 <= lease_seconds <= 900:
+            raise ValueError("worker_id and a lease between 1 and 900 seconds are required")
+        now = int(time.time()) if now_epoch is None else int(now_epoch)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            cursor = db.execute(
+                """UPDATE tasks SET status='running', updated_at=?
+                   WHERE task_id=? AND (
+                     status='planned' OR (
+                       status='awaiting_approval' AND EXISTS (
+                         SELECT 1 FROM approvals
+                         WHERE approvals.task_id=tasks.task_id AND approvals.approved=1
+                       )
+                     )
+                   )""", (now, task_id)
+            )
+            if cursor.rowcount != 1:
+                return False
+            db.execute(
+                """INSERT INTO task_leases(task_id, worker_id, acquired_at, expires_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(task_id) DO UPDATE SET worker_id=excluded.worker_id,
+                   acquired_at=excluded.acquired_at, expires_at=excluded.expires_at""",
+                (task_id, worker_id, now, now + lease_seconds),
+            )
+            return True
+
+    def release_task_lease(self, task_id: str, worker_id: str) -> bool:
+        with self._connect() as db:
+            cursor = db.execute(
+                "DELETE FROM task_leases WHERE task_id=? AND worker_id=?",
+                (task_id, worker_id),
+            )
+            return cursor.rowcount == 1
+
+    def list_expired_task_leases(self, *, now_epoch: int | None = None) -> list[dict[str, Any]]:
+        import time
+        now = int(time.time()) if now_epoch is None else int(now_epoch)
+        with self._connect() as db:
+            rows = db.execute(
+                """SELECT task_id, worker_id, acquired_at, expires_at
+                   FROM task_leases WHERE expires_at <= ? ORDER BY expires_at""",
+                (now,),
+            ).fetchall()
+            return [dict(row) for row in rows]
 
     def consume_approval_nonce(self, nonce: str, task_id: str, consumed_at: int) -> bool:
         """Atomically mark a signed approval token nonce as used exactly once."""
