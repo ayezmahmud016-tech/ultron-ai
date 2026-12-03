@@ -157,6 +157,27 @@ class SupremeAgentCore:
         return result
 
 
+    @property
+    def persistence_enabled(self) -> bool:
+        """Whether this core uses durable SQLite task/lease persistence."""
+        return self._store is not None
+
+    def list_ready_task_ids(self, limit: int = 100) -> tuple[str, ...]:
+        """Return in-memory tasks eligible for dispatch, oldest insertion first."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        ready = []
+        for task_id, task in self._tasks.items():
+            if task.status == TaskStatus.PLANNED:
+                ready.append(task_id)
+            elif (task.status == TaskStatus.AWAITING_APPROVAL
+                  and (approval := self._approvals.get(task_id)) is not None
+                  and approval.approved):
+                ready.append(task_id)
+            if len(ready) >= limit:
+                break
+        return tuple(ready)
+
     def list_agents(self) -> tuple[Mapping[str, Any], ...]:
         """Return safe agent metadata; adapters and private data are never exposed."""
         return tuple({
