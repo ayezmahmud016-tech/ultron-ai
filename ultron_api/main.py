@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 from uuid import uuid4
 from typing import Any
+from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
@@ -15,6 +16,7 @@ from ultron_core import Action, ApprovalTokenSigner, SupremeAgentCore
 from ultron_core.persistence import SQLiteStore
 from ultron_core.policy import PolicyError
 from ultron_core.runtime import WorkerSupervisor
+from ultron_core.skill_registry import SkillRegistry, SkillRegistryError
 
 app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
@@ -149,6 +151,23 @@ def runtime_status(owner: dict = Depends(current_owner)):
     if _worker_supervisor is None:
         return {"configured": False, "status": "not_configured", "queue": queue}
     return {"configured": True, **_worker_supervisor.health(), "queue": queue}
+
+
+@app.get("/v1/skills")
+def list_skills(owner: dict = Depends(current_owner)):
+    root = Path(__file__).resolve().parents[1]
+    try:
+        registry = SkillRegistry(root, "skills/manifest.json")
+    except SkillRegistryError:
+        raise HTTPException(status_code=503, detail="Skill registry is unavailable or invalid")
+    return {
+        "review": registry.review_summary(),
+        "skills": [
+            {"name": entry.name, "description": entry.description,
+             "status": entry.status, "scripts_executed": entry.scripts_executed}
+            for entry in registry.list_skills()
+        ],
+    }
 
 
 @app.get("/v1/agents")
