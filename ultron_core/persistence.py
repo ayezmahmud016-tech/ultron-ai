@@ -267,6 +267,36 @@ class SQLiteStore:
                 (limit,)).fetchall()
             return [dict(row) for row in rows]
 
+    def queue_snapshot(self, *, now_epoch: int | None = None) -> dict[str, Any]:
+        """Return non-sensitive task queue and lease health counters."""
+        import time
+        now = int(time.time()) if now_epoch is None else int(now_epoch)
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT status, COUNT(*) AS total FROM tasks GROUP BY status"
+            ).fetchall()
+            counts = {row["status"]: row["total"] for row in rows}
+            active = db.execute(
+                "SELECT COUNT(*) AS total FROM task_leases WHERE expires_at > ?",
+                (now,),
+            ).fetchone()["total"]
+            expired = db.execute(
+                "SELECT COUNT(*) AS total FROM task_leases WHERE expires_at <= ?",
+                (now,),
+            ).fetchone()["total"]
+            oldest = db.execute(
+                "SELECT MIN(created_at) AS created_at FROM tasks "
+                "WHERE status IN ('planned','awaiting_approval')"
+            ).fetchone()["created_at"]
+            return {
+                "tasks_by_status": counts,
+                "active_leases": active,
+                "expired_leases": expired,
+                "oldest_pending_age_seconds": (
+                    max(0, now - oldest) if oldest is not None else None
+                ),
+            }
+
     def list_audit_events(self, limit: int = 100) -> list[dict[str, Any]]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
