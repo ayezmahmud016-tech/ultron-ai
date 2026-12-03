@@ -1,3 +1,4 @@
+from .approval_tokens import ApprovalClaims, ApprovalTokenError, ApprovalTokenSigner
 """ULTRON Supreme Agent Core: secure in-process orchestration foundation."""
 from .models import Action, AgentRegistration, Approval, Task, TaskResult, TaskStatus, WorkspaceGrant
 from .orchestrator import SupremeAgentCore
@@ -5,4 +6,5 @@ from .orchestrator import SupremeAgentCore
 __all__ = [
     "Action", "AgentRegistration", "Approval", "Task", "TaskResult",
     "TaskStatus", "WorkspaceGrant", "SupremeAgentCore",
+    "ApprovalClaims", "ApprovalTokenError", "ApprovalTokenSigner",
 ]
