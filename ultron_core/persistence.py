@@ -86,7 +86,12 @@ class SQLiteStore:
                        capabilities: set[str] | frozenset[str], enabled: bool,
                        created_at: int) -> None:
         with self._connect() as db:
-            db.execute("""INSERT INTO agents VALUES (?, ?, ?, ?, ?, ?)""",
+            db.execute("""INSERT INTO agents VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(agent_id) DO UPDATE SET
+                display_name=excluded.display_name,
+                workspace_id=excluded.workspace_id,
+                capabilities_json=excluded.capabilities_json,
+                enabled=excluded.enabled""",
                 (agent_id, display_name, workspace_id, json.dumps(sorted(capabilities)),
                  int(enabled), created_at))
 
