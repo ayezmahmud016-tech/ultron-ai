@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Mapping
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 class SQLiteStore:
     """SQLite metadata store; database file must be access-controlled by deployment."""
@@ -75,10 +75,16 @@ class SQLiteStore:
                     timestamp INTEGER NOT NULL, metadata_json TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_events(timestamp);
+                CREATE TABLE IF NOT EXISTS approval_nonces (
+                    nonce TEXT PRIMARY KEY, task_id TEXT NOT NULL,
+                    consumed_at INTEGER NOT NULL
+                );
             """)
             row = db.execute("SELECT version FROM schema_meta LIMIT 1").fetchone()
             if row is None:
                 db.execute("INSERT INTO schema_meta(version) VALUES (?)", (SCHEMA_VERSION,))
+            elif row["version"] == 1:
+                db.execute("UPDATE schema_meta SET version = ?", (SCHEMA_VERSION,))
             elif row["version"] != SCHEMA_VERSION:
                 raise RuntimeError(f"Unsupported database schema {row['version']}; expected {SCHEMA_VERSION}")
 
@@ -133,6 +139,19 @@ class SQLiteStore:
         with self._connect() as db:
             db.execute("INSERT INTO audit_events(event_type, timestamp, metadata_json) VALUES (?, ?, ?)",
                        (event_type, timestamp, json.dumps(dict(metadata))))
+
+
+    def consume_approval_nonce(self, nonce: str, task_id: str, consumed_at: int) -> bool:
+        """Atomically mark a signed approval token nonce as used exactly once."""
+        try:
+            with self._connect() as db:
+                db.execute(
+                    "INSERT INTO approval_nonces(nonce, task_id, consumed_at) VALUES (?, ?, ?)",
+                    (nonce, task_id, consumed_at),
+                )
+            return True
+        except sqlite3.IntegrityError:
+            return False
 
     def get_task_record(self, task_id: str) -> dict[str, Any] | None:
         with self._connect() as db:
