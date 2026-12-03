@@ -42,3 +42,18 @@ Run tests from the repository root:
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+
+### Safe restart recovery
+
+After a process restart, construct a new `SupremeAgentCore(store=SQLiteStore(...))`,
+re-register the approved agent adapters, then call `restore_pending_state()`. Only
+`planned` and `awaiting_approval` tasks are rehydrated. A task that was marked
+`running` when the process stopped is deliberately not replayed because an external
+side effect may already have occurred; it needs manual reconciliation. This avoids
+blindly duplicating sends, publications, purchases, or other consequential operations.
+
+The SQLite adapter and this recovery path are an early single-process foundation, not
+a distributed, exactly-once job queue. Production deployment still needs authenticated
+owner identity, signed one-time approvals, durable worker leases, concurrency controls,
+database encryption/backup, and operational monitoring.
