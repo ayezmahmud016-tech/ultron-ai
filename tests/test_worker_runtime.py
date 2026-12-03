@@ -41,8 +41,11 @@ class WorkerSupervisorTests(unittest.TestCase):
         deadline = time.monotonic() + 5
         try:
             while time.monotonic() < deadline:
-                if all(self.core.get_task(task.task_id).status.value == "completed"
-                       for task in tasks):
+                tasks_finished = all(
+                    self.core.get_task(task.task_id).status.value == "completed"
+                    for task in tasks
+                )
+                if tasks_finished and supervisor.health()["completed"] == len(tasks):
                     break
                 time.sleep(0.02)
         finally:
