@@ -23,3 +23,22 @@ Imported skills are instruction packages, not executable agents. ULTRON must ada
 - `.ultron/skills/`: curated skill packages
 - `skills/manifest.json`: source, version and review status
 - `SECURITY.md`: import and activation policy
+
+
+## Supreme Agent Core persistence (Phase 2 foundation)
+
+The `ultron_core.persistence.SQLiteStore` adapter stores agent metadata, task records,
+approval records, scoped workspace grants, results, and audit metadata. It does not
+store adapters, credentials, or raw workspace files. Use a private database path and
+appropriate operating-system access controls and encrypted backups.
+
+This is not yet a distributed queue or authenticated owner-approval service. The
+in-memory orchestrator is not automatically restored from this database; lifecycle
+integration, crash-safe dispatch/recovery, signed approvals, and multi-process
+coordination are subsequent milestones.
+
+Run tests from the repository root:
+
+```bash
+python -m unittest discover -s tests -v
+```
