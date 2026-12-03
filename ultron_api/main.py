@@ -142,9 +142,13 @@ def owner_me(owner: dict = Depends(current_owner)):
 
 @app.get("/v1/runtime")
 def runtime_status(owner: dict = Depends(current_owner)):
+    try:
+        queue = dict(core_service().queue_health())
+    except RuntimeError:
+        queue = None
     if _worker_supervisor is None:
-        return {"configured": False, "status": "not_configured"}
-    return {"configured": True, **_worker_supervisor.health()}
+        return {"configured": False, "status": "not_configured", "queue": queue}
+    return {"configured": True, **_worker_supervisor.health(), "queue": queue}
 
 
 @app.get("/v1/agents")
