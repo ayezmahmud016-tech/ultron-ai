@@ -94,3 +94,17 @@ This does not download, install, import, or execute new skill code. A skill must
 pass source review, dependency review, sandbox tests, and owner permission review; only
 then may the deployment register a corresponding trusted adapter. Agent creation is
 currently an in-process operation, not a remote agent container or autonomous AI worker.
+
+
+### Atomic worker leases (Phase 4 foundation)
+
+SQLite now supports atomic task claims with bounded worker leases. Dispatch claims a task
+before invoking its adapter and releases the lease after the result is persisted. A
+competing worker cannot claim the same planned/approved task. Expired leases are exposed
+for operator review; they do not trigger automatic replay. A task left in `running`
+after a crash still requires reconciliation because the external side effect may have
+already happened.
+
+This is a single-database concurrency primitive, not yet a distributed worker service.
+Production still needs a supervised worker process, bounded concurrency, heartbeats,
+cancellation, timeout handling, queue monitoring, and operator tooling.
