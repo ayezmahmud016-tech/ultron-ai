@@ -22,9 +22,10 @@ class ApprovalTokenTests(unittest.TestCase):
     def test_tampered_token_is_rejected(self):
         token = self.signer.issue(task_id="t1", approval_id="a1",
             approved=True, subject="owner-1", now_epoch=100)
+        encoded, signature = token.split(".", 1)
+        changed = ("A" if signature[0] != "A" else "B") + signature[1:]
         with self.assertRaises(ApprovalTokenError):
-            self.signer.verify(token[:-1] + ("A" if token[-1] != "A" else "B"),
-                               now_epoch=101)
+            self.signer.verify(encoded + "." + changed, now_epoch=101)
 
     def test_short_secret_is_rejected(self):
         with self.assertRaises(ValueError):
