@@ -1,12 +1,14 @@
 """FastAPI entry point for ULTRON owner-authenticated API."""
 from __future__ import annotations
 import os
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from .auth import AuthenticationError, OwnerAuthService
 
 app = FastAPI(title="ULTRON API", version="0.1.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
+_bearer = HTTPBearer(auto_error=False)
 
 
 def auth_service() -> OwnerAuthService:
@@ -36,11 +38,11 @@ class RefreshBody(BaseModel):
     refresh_token: str = Field(min_length=32, max_length=512)
 
 
-def current_owner(authorization: str | None = Header(default=None)) -> dict:
-    if not authorization or not authorization.startswith("Bearer "):
+def current_owner(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> dict:
+    if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Bearer access token required")
     try:
-        return auth_service().verify_access(authorization[7:])
+        return auth_service().verify_access(credentials.credentials)
     except AuthenticationError:
         raise HTTPException(status_code=401, detail="Invalid or expired access token")
 
