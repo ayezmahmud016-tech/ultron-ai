@@ -15,6 +15,7 @@ class SupremeAgentCore:
         self._tasks: dict[str, Task] = {}
         self._results: dict[str, TaskResult] = {}
         self._approvals: dict[str, Approval] = {}
+        self._used_approval_nonces: set[str] = set()
         self._grants: list[WorkspaceGrant] = []
         self._audit: list[dict[str, Any]] = []
 
@@ -83,6 +84,36 @@ class SupremeAgentCore:
             task.status = TaskStatus.CANCELLED
         if self._store is not None:
             self._store.save_task(task, created_at=int(time()), updated_at=int(time()))
+
+
+    def record_approval_token(self, token: str, signer: Any) -> None:
+        """Verify and consume a signed owner approval token exactly once.
+
+        The caller must authenticate the owner before issuing this token.
+        """
+        from .approval_tokens import ApprovalTokenError
+        claims = signer.verify(token)
+        task = self._get_task(claims.task_id)
+        if task.status != TaskStatus.AWAITING_APPROVAL:
+            raise PolicyError("Task is not awaiting approval")
+        if claims.approval_id != task.approval_id:
+            raise PolicyError("Approval token does not match this task")
+        if self._store is not None:
+            consumed = self._store.consume_approval_nonce(
+                claims.nonce, claims.task_id, int(time())
+            )
+        else:
+            consumed = claims.nonce not in self._used_approval_nonces
+            if consumed:
+                self._used_approval_nonces.add(claims.nonce)
+        if not consumed:
+            raise ApprovalTokenError("Approval token has already been used")
+        self.record_approval(Approval(
+            approval_id=claims.approval_id,
+            task_id=claims.task_id,
+            approved=claims.approved,
+            approved_by=claims.subject,
+        ))
 
     def dispatch(self, task_id: str) -> TaskResult:
         task = self._get_task(task_id)
