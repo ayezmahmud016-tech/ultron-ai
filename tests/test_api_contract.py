@@ -9,6 +9,10 @@ class ApiContractTests(unittest.TestCase):
         self.assertIn("/v1/auth/refresh", paths)
         self.assertIn("/v1/auth/logout", paths)
         self.assertIn("/v1/owner/me", paths)
+        self.assertIn("/v1/agents", paths)
+        self.assertIn("/v1/tasks", paths)
+        self.assertIn("/v1/tasks/{task_id}/approval", paths)
+        self.assertIn("/v1/tasks/{task_id}/dispatch", paths)
 
     def test_owner_profile_requires_bearer_auth(self):
         operation = app.openapi()["paths"]["/v1/owner/me"]["get"]
