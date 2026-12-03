@@ -1,32 +1,65 @@
-"""FastAPI entry point for ULTRON owner-authenticated API."""
+"""Owner-authenticated HTTP API for ULTRON.
+
+No arbitrary code/skill upload or agent adapter registration is exposed over HTTP.
+The deployment must register reviewed adapters in its trusted runtime.
+"""
 from __future__ import annotations
 import os
+from uuid import uuid4
+from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from ultron_core.auth import AuthenticationError, OwnerAuthService
+from ultron_core import Action, ApprovalTokenSigner, SupremeAgentCore
+from ultron_core.persistence import SQLiteStore
+from ultron_core.policy import PolicyError
 
-app = FastAPI(title="ULTRON API", version="0.1.0", docs_url="/docs", redoc_url=None)
+app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
+_core: SupremeAgentCore | None = None
+_signer: ApprovalTokenSigner | None = None
 _bearer = HTTPBearer(auto_error=False)
 
 
 def auth_service() -> OwnerAuthService:
     global _auth
     if _auth is None:
-        db_path = os.environ.get("ULTRON_AUTH_DB", "data/ultron-auth.sqlite3")
         secret = os.environ.get("ULTRON_AUTH_SIGNING_SECRET")
         if not secret or len(secret.encode()) < 32:
             raise HTTPException(status_code=503, detail="ULTRON authentication is not configured")
-        _auth = OwnerAuthService(db_path, secret)
-        username = os.environ.get("ULTRON_BOOTSTRAP_USERNAME")
-        password = os.environ.get("ULTRON_BOOTSTRAP_PASSWORD")
+        _auth = OwnerAuthService(os.environ.get("ULTRON_AUTH_DB", "data/ultron-auth.sqlite3"), secret)
+        username, password = os.environ.get("ULTRON_BOOTSTRAP_USERNAME"), os.environ.get("ULTRON_BOOTSTRAP_PASSWORD")
         if username and password:
             try:
                 _auth.bootstrap_owner(username, password)
             except RuntimeError:
-                pass  # Existing account: bootstrap remains closed.
+                pass
     return _auth
+
+
+def core_service() -> SupremeAgentCore:
+    global _core
+    if _core is None:
+        store = SQLiteStore(os.environ.get("ULTRON_CORE_DB", "data/ultron-core.sqlite3"))
+        _core = SupremeAgentCore(store=store)
+    return _core
+
+
+def configure_core(core: SupremeAgentCore, signer: ApprovalTokenSigner | None = None) -> None:
+    """Inject the deployment's preconfigured core and optional approval signer."""
+    global _core, _signer
+    _core, _signer = core, signer
+
+
+def approval_signer() -> ApprovalTokenSigner:
+    global _signer
+    if _signer is None:
+        secret = os.environ.get("ULTRON_APPROVAL_HMAC_SECRET")
+        if not secret or len(secret.encode()) < 32:
+            raise HTTPException(status_code=503, detail="Owner approval signing is not configured")
+        _signer = ApprovalTokenSigner(secret)
+    return _signer
 
 
 class LoginBody(BaseModel):
@@ -38,6 +71,17 @@ class RefreshBody(BaseModel):
     refresh_token: str = Field(min_length=32, max_length=512)
 
 
+class CreateTaskBody(BaseModel):
+    agent_id: str = Field(min_length=1, max_length=64)
+    capability: str = Field(min_length=1, max_length=128)
+    action: Action
+    input_data: dict[str, Any] = Field(default_factory=dict)
+
+
+class ApprovalBody(BaseModel):
+    approved: bool
+
+
 def current_owner(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> dict:
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Bearer access token required")
@@ -45,6 +89,13 @@ def current_owner(credentials: HTTPAuthorizationCredentials | None = Depends(_be
         return auth_service().verify_access(credentials.credentials)
     except AuthenticationError:
         raise HTTPException(status_code=401, detail="Invalid or expired access token")
+
+
+def task_view(task) -> dict:
+    return {"task_id": task.task_id, "owner_request_id": task.owner_request_id,
+            "agent_id": task.agent_id, "capability": task.capability,
+            "action": task.action.value, "workspace_id": task.workspace_id,
+            "status": task.status.value, "approval_required": task.approval_id is not None}
 
 
 @app.get("/health")
@@ -76,5 +127,56 @@ def logout(body: RefreshBody, owner: dict = Depends(current_owner)):
 
 @app.get("/v1/owner/me")
 def owner_me(owner: dict = Depends(current_owner)):
-    return {"owner_id": owner["owner_id"], "username": owner["username"],
-            "role": "owner"}
+    return {"owner_id": owner["owner_id"], "username": owner["username"], "role": "owner"}
+
+
+@app.get("/v1/agents")
+def list_agents(owner: dict = Depends(current_owner)):
+    return {"agents": list(core_service().list_agents())}
+
+
+@app.post("/v1/tasks", status_code=status.HTTP_201_CREATED)
+def create_task(body: CreateTaskBody, owner: dict = Depends(current_owner)):
+    try:
+        task = core_service().create_task(
+            owner_request_id=str(uuid4()), agent_id=body.agent_id,
+            capability=body.capability, action=body.action, input_data=body.input_data)
+        return task_view(task)
+    except (PolicyError, ValueError) as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+
+
+@app.get("/v1/tasks/{task_id}")
+def get_task(task_id: str, owner: dict = Depends(current_owner)):
+    try:
+        return task_view(core_service().get_task(task_id))
+    except (KeyError, ValueError):
+        raise HTTPException(status_code=404, detail="Task not found")
+
+
+@app.post("/v1/tasks/{task_id}/approval")
+def approve_task(task_id: str, body: ApprovalBody, owner: dict = Depends(current_owner)):
+    core = core_service()
+    try:
+        task = core.get_task(task_id)
+        if task.approval_id is None:
+            raise HTTPException(status_code=409, detail="This task does not require approval")
+        signer = approval_signer()
+        token = signer.issue(task_id=task.task_id, approval_id=task.approval_id,
+            approved=body.approved, subject=owner["owner_id"])
+        core.record_approval_token(token, signer)
+        return task_view(task)
+    except (PolicyError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/v1/tasks/{task_id}/dispatch")
+def dispatch_task(task_id: str, owner: dict = Depends(current_owner)):
+    try:
+        result = core_service().dispatch(task_id)
+        return {"task_id": result.task_id, "agent_id": result.agent_id,
+                "success": result.success, "output": dict(result.output), "error": result.error}
+    except (PolicyError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Task not found")
