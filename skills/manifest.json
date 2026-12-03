@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "upstream": "https://github.com/anthropics/skills",
+  "upstream_branch": "main",
+  "import_method": "SKILL.md instruction files only; scripts and bundled resources are not imported in this initial pass",
+  "skills": [
+    {
+      "name": "skill-creator",
+      "path": ".ultron/skills/skill-creator/SKILL.md",
+      "source_path": "skills/skill-creator/SKILL.md",
+      "source_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/skill-creator/SKILL.md",
+      "status": "staged-review-required",
+      "scripts_executed": false
+    },
+    {
+      "name": "mcp-builder",
+      "path": ".ultron/skills/mcp-builder/SKILL.md",
+      "source_path": "skills/mcp-builder/SKILL.md",
+      "source_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/mcp-builder/SKILL.md",
+      "status": "staged-review-required",
+      "scripts_executed": false
+    },
+    {
+      "name": "webapp-testing",
+      "path": ".ultron/skills/webapp-testing/SKILL.md",
+      "source_path": "skills/webapp-testing/SKILL.md",
+      "source_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/webapp-testing/SKILL.md",
+      "status": "staged-review-required",
+      "scripts_executed": false
+    },
+    {
+      "name": "xlsx",
+      "path": ".ultron/skills/xlsx/SKILL.md",
+      "source_path": "skills/xlsx/SKILL.md",
+      "source_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/xlsx/SKILL.md",
+      "status": "staged-review-required",
+      "scripts_executed": false
+    },
+    {
+      "name": "pdf",
+      "path": ".ultron/skills/pdf/SKILL.md",
+      "source_path": "skills/pdf/SKILL.md",
+      "source_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/pdf/SKILL.md",
+      "status": "staged-review-required",
+      "scripts_executed": false
+    },
+    {
+      "name": "docx",
+      "path": ".ultron/skills/docx/SKILL.md",
+      "source_path": "skills/docx/SKILL.md",
+      "source_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/docx/SKILL.md",
+      "status": "staged-review-required",
+      "scripts_executed": false
+    },
+    {
+      "name": "pptx",
+      "path": ".ultron/skills/pptx/SKILL.md",
+      "source_path": "skills/pptx/SKILL.md",
+      "source_url": "https://raw.githubusercontent.com/anthropics/skills/main/skills/pptx/SKILL.md",
+      "status": "staged-review-required",
+      "scripts_executed": false
+    }
+  ]
+}
