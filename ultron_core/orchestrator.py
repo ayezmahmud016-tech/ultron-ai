@@ -128,6 +128,10 @@ class SupremeAgentCore:
         elif task.status != TaskStatus.PLANNED:
             raise ValueError(f"Task cannot be dispatched from {task.status.value}")
 
+        worker_id = f"inline-{uuid4()}"
+        if self._store is not None:
+            if not self._store.claim_task(task_id, worker_id, lease_seconds=120):
+                raise PolicyError("Task is already claimed or is not eligible for dispatch")
         task.status = TaskStatus.RUNNING
         if self._store is not None:
             self._store.save_task(task, created_at=int(time()), updated_at=int(time()))
@@ -147,6 +151,7 @@ class SupremeAgentCore:
             now = int(time())
             self._store.save_result(result, created_at=now)
             self._store.save_task(task, created_at=now, updated_at=now)
+            self._store.release_task_lease(task_id, worker_id)
         self._record("task_finished", task_id=task_id, agent_id=agent.agent_id,
                      status=task.status.value, success=result.success)
         return result
