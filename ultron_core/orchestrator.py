@@ -162,6 +162,12 @@ class SupremeAgentCore:
         """Whether this core uses durable SQLite task/lease persistence."""
         return self._store is not None
 
+    def queue_health(self) -> Mapping[str, Any]:
+        """Return safe queue counters from the configured persistence store."""
+        if self._store is None:
+            raise RuntimeError("Queue health requires a persistence store")
+        return self._store.queue_snapshot()
+
     def list_ready_task_ids(self, limit: int = 100) -> tuple[str, ...]:
         """Return in-memory tasks eligible for dispatch, oldest insertion first."""
         if not 1 <= limit <= 1000:
