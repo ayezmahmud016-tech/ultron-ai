@@ -126,6 +126,63 @@ class SupremeAgentCore:
     def get_result(self, task_id: str) -> TaskResult | None:
         return self._results.get(task_id)
 
+
+    def restore_pending_state(self, limit: int = 1000) -> int:
+        """Rehydrate only safe-to-resume tasks after agents are re-registered.
+
+        Running tasks are intentionally not replayed: an interrupted external
+        action may already have happened, so it requires manual reconciliation.
+        """
+        if self._store is None:
+            raise RuntimeError("A persistence store is required for recovery")
+        restored = 0
+        for item in self._store.list_workspace_grants():
+            grant = WorkspaceGrant(
+                grant_id=item["grant_id"],
+                source_agent_id=item["source_agent_id"],
+                target_workspace_id=item["target_workspace_id"],
+                operations=frozenset(item["operations"]),
+                expires_at_epoch=item["expires_at_epoch"],
+            )
+            if grant.source_agent_id in self._agents and not any(
+                existing.grant_id == grant.grant_id for existing in self._grants
+            ):
+                self._grants.append(grant)
+
+        for item in self._store.list_pending_task_records(limit=limit):
+            if item["task_id"] in self._tasks:
+                continue
+            agent = self._get_agent(item["agent_id"])
+            if item["workspace_id"] != agent.workspace_id:
+                self._record("task_recovery_rejected", task_id=item["task_id"],
+                             reason="workspace_mismatch")
+                continue
+            task = Task(
+                task_id=item["task_id"],
+                owner_request_id=item["owner_request_id"],
+                agent_id=item["agent_id"],
+                capability=item["capability"],
+                action=Action(item["action"]),
+                input_data=item["input"],
+                workspace_id=item["workspace_id"],
+                status=TaskStatus(item["status"]),
+                approval_id=item["approval_id"],
+            )
+            validate_task(agent, task)
+            self._tasks[task.task_id] = task
+            approval_record = self._store.get_approval_record(task.task_id)
+            if approval_record is not None:
+                self._approvals[task.task_id] = Approval(
+                    approval_id=approval_record["approval_id"],
+                    task_id=approval_record["task_id"],
+                    approved=approval_record["approved"],
+                    approved_by=approval_record["approved_by"],
+                )
+            self._record("task_recovered", task_id=task.task_id,
+                         status=task.status.value)
+            restored += 1
+        return restored
+
     def authorize_workspace_access(self, agent_id: str, target_workspace_id: str,
                                    operation: str, now_epoch: int | None = None) -> None:
         from .policy import authorize_workspace_access
