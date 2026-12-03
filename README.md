@@ -81,3 +81,16 @@ python -c "import secrets; print(secrets.token_urlsafe(48))"
 Do not commit the generated value. The API/session authentication layer, CSRF
 protection, owner account recovery, key rotation, and deployment secret provisioning
 remain to be implemented before production use.
+
+
+### Dynamic specialist registration (Agent Factory foundation)
+
+`AgentFactory` can create specialist registrations from a deployment-controlled catalog
+of trusted runtime adapters. Each new agent receives its own workspace ID and only the
+capabilities explicitly granted to that adapter. Unknown adapters and capability
+escalation are rejected.
+
+This does not download, install, import, or execute new skill code. A skill must first
+pass source review, dependency review, sandbox tests, and owner permission review; only
+then may the deployment register a corresponding trusted adapter. Agent creation is
+currently an in-process operation, not a remote agent container or autonomous AI worker.
