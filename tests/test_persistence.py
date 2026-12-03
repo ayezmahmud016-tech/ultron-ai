@@ -130,7 +130,7 @@ class SQLiteStoreTests(unittest.TestCase):
             agent_id="approval-agent", capability="notify",
             action=Action.SEND, input_data={"message": "sample"})
         token = signer.issue(task_id=task.task_id, approval_id=task.approval_id,
-            approved=True, subject="authenticated-owner", now_epoch=1000)
+            approved=True, subject="authenticated-owner")
         core.record_approval_token(token, signer)
         with self.assertRaises(ValueError):
             core.record_approval_token(token, signer)
