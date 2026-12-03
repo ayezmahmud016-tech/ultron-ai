@@ -42,5 +42,27 @@ class SQLiteStoreTests(unittest.TestCase):
         self.store.append_audit("task_created", 10, {"task_id":"t1"})
         self.assertEqual(self.store.list_audit_events()[0]["metadata"]["task_id"], "t1")
 
+
+    def test_orchestrator_writes_tasks_and_audit_to_store(self):
+        from ultron_core import Action, AgentRegistration, SupremeAgentCore
+
+        class Adapter:
+            def run(self, payload):
+                return {"success": True, "output": {"ok": True}}
+
+        core = SupremeAgentCore(store=self.store)
+        core.register_agent(AgentRegistration(
+            agent_id="writer", display_name="Writer", workspace_id="ws-writer",
+            capabilities=frozenset({"draft"}), adapter=Adapter()))
+        task = core.create_task(owner_request_id="request-7", agent_id="writer",
+            capability="draft", action=Action.READ, input_data={"brief": "hello"})
+        result = core.dispatch(task.task_id)
+
+        self.assertTrue(result.success)
+        saved = self.store.get_task_record(task.task_id)
+        self.assertEqual(saved["status"], "completed")
+        self.assertTrue(any(e["event_type"] == "task_finished"
+                            for e in self.store.list_audit_events()))
+
 if __name__ == "__main__":
     unittest.main()
