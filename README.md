@@ -57,3 +57,27 @@ The SQLite adapter and this recovery path are an early single-process foundation
 a distributed, exactly-once job queue. Production deployment still needs authenticated
 owner identity, signed one-time approvals, durable worker leases, concurrency controls,
 database encryption/backup, and operational monitoring.
+
+
+### Signed owner approvals (Phase 3 security primitive)
+
+`ultron_core.approval_tokens.ApprovalTokenSigner` issues short-lived HMAC-SHA256
+approval tokens and verifies their issuer, audience, task/approval IDs, decision,
+subject, lifetime, signature, and nonce. The orchestrator consumes each nonce once;
+when SQLite persistence is enabled, nonce consumption survives process restarts.
+
+**Important:** this is an approval-token primitive, not a complete login system.
+Only an authenticated backend route may call `issue()`, and it must first verify
+the owner's identity and authorization for that task. Never expose the signing
+secret or token-issuance method to an unauthenticated client.
+
+Configure a random secret in the deployment secret manager/environment as
+`ULTRON_APPROVAL_HMAC_SECRET` (at least 32 bytes). Generate one locally with:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Do not commit the generated value. The API/session authentication layer, CSRF
+protection, owner account recovery, key rotation, and deployment secret provisioning
+remain to be implemented before production use.
