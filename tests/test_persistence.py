@@ -112,5 +112,29 @@ class SQLiteStoreTests(unittest.TestCase):
             adapter=Adapter()))
         self.assertEqual(restarted.restore_pending_state(), 0)
 
+
+    def test_signed_approval_is_one_time_and_persisted(self):
+        from ultron_core import Action, AgentRegistration, ApprovalTokenSigner, SupremeAgentCore
+
+        class Adapter:
+            def run(self, payload):
+                return {"success": True, "output": {"sent": True}}
+
+        signer = ApprovalTokenSigner(b"z" * 32)
+        core = SupremeAgentCore(store=self.store)
+        core.register_agent(AgentRegistration(
+            agent_id="approval-agent", display_name="Approval Agent",
+            workspace_id="ws-approval", capabilities=frozenset({"notify"}),
+            adapter=Adapter()))
+        task = core.create_task(owner_request_id="approval-req",
+            agent_id="approval-agent", capability="notify",
+            action=Action.SEND, input_data={"message": "sample"})
+        token = signer.issue(task_id=task.task_id, approval_id=task.approval_id,
+            approved=True, subject="authenticated-owner", now_epoch=1000)
+        core.record_approval_token(token, signer)
+        with self.assertRaises(ValueError):
+            core.record_approval_token(token, signer)
+        self.assertTrue(core.dispatch(task.task_id).success)
+
 if __name__ == "__main__":
     unittest.main()
