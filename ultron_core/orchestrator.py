@@ -7,7 +7,10 @@ from .models import Action, AgentRegistration, Approval, Task, TaskResult, TaskS
 from .policy import PolicyError, requires_approval, validate_task
 
 class SupremeAgentCore:
-    def __init__(self) -> None:
+    def __init__(self, store: Any | None = None) -> None:
+        # Optional SQLiteStore write-through persistence. Agent adapters remain
+        # runtime-only and must be re-registered after process restart.
+        self._store = store
         self._agents: dict[str, AgentRegistration] = {}
         self._tasks: dict[str, Task] = {}
         self._results: dict[str, TaskResult] = {}
@@ -25,6 +28,15 @@ class SupremeAgentCore:
         if registration.agent_id in self._agents:
             raise ValueError(f"Agent {registration.agent_id!r} is already registered")
         self._agents[registration.agent_id] = registration
+        if self._store is not None:
+            self._store.register_agent(
+                agent_id=registration.agent_id,
+                display_name=registration.display_name,
+                workspace_id=registration.workspace_id,
+                capabilities=registration.capabilities,
+                enabled=registration.enabled,
+                created_at=int(time()),
+            )
         self._record("agent_registered", agent_id=registration.agent_id)
 
     def add_workspace_grant(self, grant: WorkspaceGrant) -> None:
@@ -33,6 +45,8 @@ class SupremeAgentCore:
         if grant.source_agent_id not in self._agents:
             raise ValueError("Grant source agent is not registered")
         self._grants.append(grant)
+        if self._store is not None:
+            self._store.save_grant(grant, created_at=int(time()))
         self._record("workspace_grant_added", grant_id=grant.grant_id,
                      source_agent_id=grant.source_agent_id,
                      target_workspace_id=grant.target_workspace_id)
@@ -47,6 +61,9 @@ class SupremeAgentCore:
             task.status = TaskStatus.AWAITING_APPROVAL
             task.approval_id = str(uuid4())
         self._tasks[task.task_id] = task
+        if self._store is not None:
+            now = int(time())
+            self._store.save_task(task, created_at=now, updated_at=now)
         self._record("task_created", task_id=task.task_id, agent_id=agent_id,
                      status=task.status.value, action=action.value)
         return task
@@ -58,10 +75,14 @@ class SupremeAgentCore:
         if approval.approval_id != task.approval_id:
             raise PolicyError("Approval ID does not match this task")
         self._approvals[task.task_id] = approval
+        if self._store is not None:
+            self._store.save_approval(approval, created_at=int(time()))
         self._record("approval_recorded", task_id=task.task_id,
                      approved=approval.approved, approved_by=approval.approved_by)
         if not approval.approved:
             task.status = TaskStatus.CANCELLED
+        if self._store is not None:
+            self._store.save_task(task, created_at=int(time()), updated_at=int(time()))
 
     def dispatch(self, task_id: str) -> TaskResult:
         task = self._get_task(task_id)
@@ -77,6 +98,8 @@ class SupremeAgentCore:
             raise ValueError(f"Task cannot be dispatched from {task.status.value}")
 
         task.status = TaskStatus.RUNNING
+        if self._store is not None:
+            self._store.save_task(task, created_at=int(time()), updated_at=int(time()))
         self._record("task_dispatched", task_id=task_id, agent_id=agent.agent_id)
         try:
             raw = agent.adapter.run(dict(task.input_data))
@@ -89,6 +112,10 @@ class SupremeAgentCore:
             result = TaskResult(task_id, agent.agent_id, False, {}, error=str(exc))
             task.status = TaskStatus.FAILED
         self._results[task_id] = result
+        if self._store is not None:
+            now = int(time())
+            self._store.save_result(result, created_at=now)
+            self._store.save_task(task, created_at=now, updated_at=now)
         self._record("task_finished", task_id=task_id, agent_id=agent.agent_id,
                      status=task.status.value, success=result.success)
         return result
@@ -122,4 +149,7 @@ class SupremeAgentCore:
 
     def _record(self, event_type: str, **fields: Any) -> None:
         # Metadata only: task inputs and credentials are deliberately excluded.
-        self._audit.append({"event": event_type, "timestamp": int(time()), **fields})
+        timestamp = int(time())
+        self._audit.append({"event": event_type, "timestamp": timestamp, **fields})
+        if self._store is not None:
+            self._store.append_audit(event_type, timestamp, fields)
