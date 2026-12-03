@@ -178,7 +178,7 @@ These are API integration foundations, not a deployed public service. Before rem
 - Reports worker health counters without exposing task payloads or exception text.
 - Requires a SQLite-backed core; the runtime refuses to start against an in-memory core.
 
-The runtime is created and started only by trusted deployment bootstrap code, after reviewed adapters and agent registrations have been loaded. The public API does not accept adapter code or start arbitrary workers. An authenticated `GET /v1/runtime` endpoint reports whether a supervisor has been configured and its health.
+The runtime is created and started only by trusted deployment bootstrap code, after reviewed adapters and agent registrations have been loaded. The public API does not accept adapter code or start arbitrary workers. An authenticated `GET /v1/runtime` endpoint reports whether a supervisor has been configured, its health, and safe queue metrics (task counts by status, active/expired leases, and oldest pending age).
 
 Example trusted bootstrap (illustrative; supply only reviewed adapter objects from deployment code):
 
@@ -199,6 +199,7 @@ factory.create(AgentBlueprint(
     agent_id="research", display_name="Research Agent",
     adapter_key="reviewed_adapter", capabilities=frozenset({"research"}),
 ))
+core.restore_pending_state()  # only planned/approved tasks; running tasks are never replayed
 configure_core(core, ApprovalTokenSigner(os.environ["ULTRON_APPROVAL_HMAC_SECRET"]))
 configure_worker_supervisor(build_supervisor(core, max_workers=4), start=True)
 ```
