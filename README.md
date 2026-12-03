@@ -153,3 +153,18 @@ uvicorn ultron_api.main:app --host 127.0.0.1 --port 8000
 OpenAPI docs are available at `/docs` in local development. For deployment, use HTTPS behind a trusted reverse proxy, keep the service private until TLS and firewall rules are configured, and store secrets in a deployment secret manager. Do not put refresh tokens in browser localStorage; clients must use OS-protected secure storage. Do not expose the bootstrap password or signing secret to mobile/desktop clients.
 
 The API currently authenticates the owner and exposes the owner profile; agent/task control routes and mobile/desktop clients are subsequent integration work.
+
+
+### Authenticated agent and task API routes (Phase 6 foundation)
+
+The API now also exposes owner-authenticated routes:
+
+- `GET /v1/agents` — list safe metadata for agents registered by the trusted deployment.
+- `POST /v1/tasks` — create a task for a registered agent; capability checks remain in the core.
+- `GET /v1/tasks/{task_id}` — inspect task status.
+- `POST /v1/tasks/{task_id}/approval` — record the authenticated owner's decision using a short-lived signed, one-time approval token.
+- `POST /v1/tasks/{task_id}/dispatch` — dispatch only when core policy and approval requirements pass.
+
+The default API process starts with an empty agent registry. A deployment must inject a configured core with reviewed adapters using `configure_core(core, signer)`; arbitrary code, skill uploads, shell access, and adapter registration are deliberately not exposed as public API endpoints. The default core database path is `ULTRON_CORE_DB` (or `data/ultron-core.sqlite3`).
+
+These are API integration foundations, not a deployed public service. Before remote exposure, add rate limiting, MFA, refresh-token reuse detection, CSRF protections for browser clients, TLS, device/session management, and production observability.
