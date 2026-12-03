@@ -108,3 +108,48 @@ already happened.
 This is a single-database concurrency primitive, not yet a distributed worker service.
 Production still needs a supervised worker process, bounded concurrency, heartbeats,
 cancellation, timeout handling, queue monitoring, and operator tooling.
+
+
+## Owner Authentication and HTTP API (Phase 5 foundation)
+
+The first authenticated API service is in `ultron_api/main.py`:
+
+- `GET /health` — non-sensitive service health check.
+- `POST /v1/auth/login` — owner login; returns a short-lived signed bearer token and opaque refresh token.
+- `POST /v1/auth/refresh` — rotates the refresh token; the previous token becomes unusable.
+- `POST /v1/auth/logout` — revokes the supplied refresh token and requires a valid access token.
+- `GET /v1/owner/me` — returns the authenticated owner profile.
+
+Passwords are hashed with scrypt and random salts. Refresh tokens are stored only as SHA-256 hashes. Access tokens are HMAC-SHA256 signed and short-lived. Public self-registration is intentionally disabled; bootstrap creates only the first owner account. This is an initial single-owner authentication foundation, not yet a complete production identity platform (no MFA, account recovery, multi-owner roles, distributed rate limiting, or device management yet).
+
+### Local development
+
+Install dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+Set secrets in the local environment (never commit them):
+
+```bash
+# Generate separate random secrets locally and place them in your secret manager.
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Configure these environment variables before starting:
+
+- `ULTRON_AUTH_SIGNING_SECRET` — random secret, at least 32 bytes.
+- `ULTRON_BOOTSTRAP_USERNAME` — initial owner username.
+- `ULTRON_BOOTSTRAP_PASSWORD` — initial owner password, at least 12 characters.
+- `ULTRON_AUTH_DB` — private database path (defaults to `data/ultron-auth.sqlite3`).
+
+Start the API:
+
+```bash
+uvicorn ultron_api.main:app --host 127.0.0.1 --port 8000
+```
+
+OpenAPI docs are available at `/docs` in local development. For deployment, use HTTPS behind a trusted reverse proxy, keep the service private until TLS and firewall rules are configured, and store secrets in a deployment secret manager. Do not put refresh tokens in browser localStorage; clients must use OS-protected secure storage. Do not expose the bootstrap password or signing secret to mobile/desktop clients.
+
+The API currently authenticates the owner and exposes the owner profile; agent/task control routes and mobile/desktop clients are subsequent integration work.
