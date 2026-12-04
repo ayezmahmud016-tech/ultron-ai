@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
 from time import time
@@ -37,8 +38,20 @@ class ConversationStore:
         conn.execute("PRAGMA secure_delete=ON")
         return conn
 
+    @contextmanager
+    def _connection(self):
+        conn = self._connect()
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def _initialize(self) -> None:
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.executescript("""
                 CREATE TABLE IF NOT EXISTS conversations (
                     conversation_id TEXT PRIMARY KEY,
@@ -72,7 +85,7 @@ class ConversationStore:
         self._validate_owner(owner_id)
         now = int(time())
         conversation_id = str(uuid4())
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute(
                 "INSERT INTO conversations(conversation_id, owner_id, created_at, updated_at) "
                 "VALUES (?, ?, ?, ?)",
@@ -90,7 +103,7 @@ class ConversationStore:
         ciphertext = self._fernet.encrypt(content.encode("utf-8"))
         now = int(time())
         message_id = str(uuid4())
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             owner = conn.execute(
                 "SELECT owner_id FROM conversations WHERE conversation_id=?",
@@ -114,7 +127,7 @@ class ConversationStore:
         self._validate_owner(owner_id)
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             rows = conn.execute(
                 """SELECT c.conversation_id, c.created_at, c.updated_at,
                           COUNT(m.sequence) AS message_count
@@ -134,7 +147,7 @@ class ConversationStore:
         self._validate_owner(owner_id)
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             owner = conn.execute(
                 "SELECT 1 FROM conversations WHERE conversation_id=? AND owner_id=?",
                 (conversation_id, owner_id),
@@ -162,7 +175,7 @@ class ConversationStore:
 
     def delete_conversation(self, owner_id: str, conversation_id: str) -> bool:
         self._validate_owner(owner_id)
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute("BEGIN IMMEDIATE")
             cursor = conn.execute(
                 "DELETE FROM conversations WHERE conversation_id=? AND owner_id=?",
@@ -173,7 +186,7 @@ class ConversationStore:
             # Best effort WAL truncation after secure_delete; encrypted backups need
             # their own retention/deletion policy.
             try:
-                with self._connect() as conn:
+                with self._connection() as conn:
                     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
             except sqlite3.Error:
                 pass
