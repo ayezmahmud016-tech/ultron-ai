@@ -61,7 +61,8 @@ class PostgresStore:
     database password, and do not use the postgres superuser for production.
     """
 
-    def __init__(self, database_url: str, owner_id: str, *, connect_timeout: int = 10) -> None:
+    def __init__(self, database_url: str, owner_id: str, *, auth_subject: str | None = None,
+                 connect_timeout: int = 10) -> None:
         self.database_url = validate_database_url(database_url)
         if not owner_id or len(owner_id) > 128:
             raise PostgresConfigurationError("ULTRON_OWNER_ID must be a non-empty stable identifier")
@@ -70,6 +71,13 @@ class PostgresStore:
         if psycopg is None:
             raise PostgresConfigurationError("Install the pinned psycopg[binary] dependency")
         self.owner_id = owner_id
+        self.auth_subject = auth_subject
+        if auth_subject is not None:
+            from uuid import UUID
+            try:
+                self.auth_subject = str(UUID(auth_subject))
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise PostgresConfigurationError("Supabase owner subject must be a UUID") from exc
         self.connect_timeout = connect_timeout
         try:
             self._initialize_owner()
@@ -88,11 +96,21 @@ class PostgresStore:
     def _initialize_owner(self) -> None:
         with self._connect() as db:
             db.execute(
-                """INSERT INTO ultron.owners(owner_id, status)
-                   VALUES (%s, 'active')
-                   ON CONFLICT(owner_id) DO NOTHING""",
-                (self.owner_id,),
+                """INSERT INTO ultron.owners(owner_id, auth_subject, status)
+                   VALUES (%s, %s, 'active')
+                   ON CONFLICT(owner_id) DO UPDATE
+                     SET auth_subject = COALESCE(ultron.owners.auth_subject, EXCLUDED.auth_subject)
+                   WHERE ultron.owners.auth_subject IS NULL
+                      OR ultron.owners.auth_subject = EXCLUDED.auth_subject""",
+                (self.owner_id, self.auth_subject),
             )
+            if self.auth_subject is not None:
+                row = db.execute(
+                    "SELECT owner_id, auth_subject, status FROM ultron.owners WHERE owner_id=%s",
+                    (self.owner_id,),
+                ).fetchone()
+                if row is None or row["auth_subject"] != self.auth_subject or row["status"] != "active":
+                    raise PostgresConfigurationError("Supabase subject does not match the configured active owner")
 
     def register_agent(self, *, agent_id: str, display_name: str, workspace_id: str,
                        capabilities: set[str] | frozenset[str], enabled: bool,
