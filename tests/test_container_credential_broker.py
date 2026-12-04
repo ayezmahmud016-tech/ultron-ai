@@ -1,5 +1,7 @@
 import os
 import socket
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +9,7 @@ from cryptography.fernet import Fernet
 
 from ultron_core.container_credential_broker import (
     ContainerCredentialBrokerError, ContainerCredentialClient,
-    ContainerUnixCredentialBroker, linux_cgroup_peer_verifier,
+    ContainerUnixCredentialBroker, linux_cgroup_peer_verifier, _pidfd_alive,
 )
 from ultron_core.credential_vault import CredentialVault
 
@@ -66,6 +68,23 @@ class ContainerCredentialBrokerTests(unittest.TestCase):
         with self.assertRaises(ContainerCredentialBrokerError):
             ContainerCredentialClient.get(self.credential["credential_id"], "read_api",
                                            socket_path=str(self.socket_path))
+
+    @unittest.skipUnless(hasattr(os, "pidfd_open"), "Linux pidfd_open required")
+    def test_pidfd_tracks_exact_peer_process_lifetime(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.1)"])
+        pidfd = os.pidfd_open(child.pid, 0)
+        try:
+            self.assertTrue(_pidfd_alive(pidfd))
+            child.wait(timeout=3)
+            self.assertFalse(_pidfd_alive(pidfd))
+        finally:
+            os.close(pidfd)
+
+    def test_socket_is_restricted_to_private_parent_directory(self):
+        parent_mode = self.socket_path.parent.stat().st_mode & 0o777
+        socket_mode = self.socket_path.stat().st_mode & 0o777
+        self.assertEqual(parent_mode, 0o700)
+        self.assertEqual(socket_mode, 0o666)
 
     def test_cgroup_verifier_requires_exact_full_id(self):
         proc = self.root / "proc"
