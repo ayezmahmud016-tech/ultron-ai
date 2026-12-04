@@ -232,3 +232,12 @@ research_workspace.write_text("reports/summary.txt", "Draft findings")
 ```
 
 The workspace root must be owned by the ULTRON service account and excluded from public web roots. This is an application-level file boundary, not an OS/container security boundary. Run untrusted or third-party adapters in separate OS processes/containers with restricted mounts and credentials before production use. Do not mount the repository, host home directory, or secret store into agent workspaces.
+
+### Owner-managed workspace permissions
+
+The owner-authenticated API now supports:
+- `GET /v1/workspace-grants` — inspect active grant records.
+- `POST /v1/workspace-grants` — grant one registered agent read and/or write access to another registered agent's workspace, optionally with an expiry epoch.
+- `DELETE /v1/workspace-grants/{grant_id}` — revoke a grant immediately.
+
+Grant creation checks that both agents are registered and accepts only `read` and/or `write`. Grants are persisted and restored by the core. The API is an owner control surface; adapters do not receive grant-management authority. Expired grants remain visible for audit but no longer authorize access.
