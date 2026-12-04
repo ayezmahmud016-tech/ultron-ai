@@ -1,5 +1,6 @@
 package com.ultron.mobile
 
+import android.net.Uri
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,11 +25,14 @@ class UltronApiClient {
 
     private fun endpoint(baseUrl: String, path: String): String {
         val base = baseUrl.trim().trimEnd('/')
-        require(base.startsWith("https://") ||
-            base.startsWith("http://10.0.2.2") ||
-            base.startsWith("http://127.0.0.1") ||
-            base.startsWith("http://localhost")) {
+        val uri = Uri.parse(base)
+        val localDevelopmentHost = uri.scheme == "http" &&
+            uri.host in setOf("10.0.2.2", "127.0.0.1", "localhost")
+        require(uri.scheme == "https" || localDevelopmentHost) {
             "Use HTTPS for the ULTRON server"
+        }
+        require(uri.host != null && uri.userInfo == null) {
+            "Enter a valid ULTRON server URL"
         }
         return "$base$path"
     }
@@ -86,7 +90,7 @@ class UltronApiClient {
 
     fun endVoiceSession(baseUrl: String, accessToken: String, sessionId: String) {
         val request = Request.Builder()
-            .url(endpoint(baseUrl, "/v1/voice/session/$sessionId"))
+            .url(endpoint(baseUrl, "/v1/voice/session/${Uri.encode(sessionId)}"))
             .header("Authorization", "Bearer $accessToken")
             .delete()
             .build()
