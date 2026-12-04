@@ -8,6 +8,8 @@ from .workspace import WorkspaceError, WorkspaceHandle, WorkspaceManager
 from .skill_registry import SkillEntry, SkillRegistry, SkillRegistryError
 from .credential_vault import CredentialVault, VaultError
 from .execution_context import AgentCredentialAccess, AgentExecutionContext
+from .credential_broker import CredentialBrokerError, UnixCredentialBroker
+from .docker_supervisor import ContainerExecutionError, DockerExecutionSupervisor
 
 __all__ = [
     "Action", "AgentRegistration", "Approval", "Task", "TaskResult",
@@ -15,5 +17,5 @@ __all__ = [
     "ApprovalClaims", "ApprovalTokenError", "ApprovalTokenSigner",
     "AgentBlueprint", "AgentFactory", "WorkerSupervisor", "build_supervisor",
     "WorkspaceError", "WorkspaceHandle", "WorkspaceManager",
-    "SkillEntry", "SkillRegistry", "SkillRegistryError", "CredentialVault", "VaultError", "AgentCredentialAccess", "AgentExecutionContext",
+    "SkillEntry", "SkillRegistry", "SkillRegistryError", "CredentialVault", "VaultError", "AgentCredentialAccess", "AgentExecutionContext", "CredentialBrokerError", "UnixCredentialBroker", "ContainerExecutionError", "DockerExecutionSupervisor",
 ]
