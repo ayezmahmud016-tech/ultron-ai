@@ -349,3 +349,25 @@ credentials out of environment variables, task payloads, and mounts. The configu
 timeout value is a policy input for the future supervisor; the generated Docker
 arguments do not enforce wall-clock time by themselves. Windows host path handling
 and Docker Desktop behavior require platform-specific validation before production use.
+
+
+## Secure credential broker for isolated agents (Phase 14)
+
+`ultron_core.credential_broker.UnixCredentialBroker` adds a Linux-only parent-side
+credential broker over a private Unix-domain socket. A ticket is bound to one child
+PID, registered agent ID, credential ID, purpose, short expiry and one-use nonce.
+Linux `SO_PEERCRED` checks the connecting process PID; the vault independently
+enforces the exact agent/credential/purpose grant and its expiry/revocation. Replayed,
+expired, mismatched or unauthorized requests are denied with generic errors. Secrets
+are not placed in task payloads, command-line arguments, or environment variables.
+The secret is returned only over the local socket to the authorized process.
+
+The broker requires Linux `SO_PEERCRED`; Windows named-pipe transport is not yet
+implemented. The deployment must deliver the one-use ticket to the child over a
+private inherited IPC channel, never through logs, task payloads, CLI arguments or
+environment variables. Keep the socket in a service-owned directory with restrictive
+permissions. Use a distinct unprivileged OS/container identity for each agent and
+restrict ptrace/process inspection: PID verification alone does not stop a same-UID
+process from inspecting another process on a permissive host. This module is a
+broker primitive and is not yet wired into `ProcessIsolatedAdapter` or Docker
+execution. It does not make a same-UID Python process a complete security sandbox.
