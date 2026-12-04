@@ -18,6 +18,7 @@ class SupremeAgentCore:
         self._used_approval_nonces: set[str] = set()
         self._grants: list[WorkspaceGrant] = []
         self._workspace_manager: Any | None = None
+        self._credential_vault: Any | None = None
         self._audit: list[dict[str, Any]] = []
 
     @property
@@ -139,10 +140,28 @@ class SupremeAgentCore:
         self._record("task_dispatched", task_id=task_id, agent_id=agent.agent_id)
         try:
             contextual_runner = getattr(agent.adapter, "run_with_context", None)
-            if callable(contextual_runner) and self._workspace_manager is not None:
+            if callable(contextual_runner):
+                import inspect
+                from .execution_context import AgentCredentialAccess, AgentExecutionContext
                 from .workspace import WorkspaceHandle
-                workspace = WorkspaceHandle(self._workspace_manager, agent.agent_id)
-                raw = contextual_runner(dict(task.input_data), workspace=workspace)
+                workspace = (WorkspaceHandle(self._workspace_manager, agent.agent_id)
+                             if self._workspace_manager is not None else None)
+                credentials = (AgentCredentialAccess(self._credential_vault, agent.agent_id)
+                               if self._credential_vault is not None else None)
+                context = AgentExecutionContext(agent.agent_id, workspace, credentials)
+                parameters = inspect.signature(contextual_runner).parameters
+                accepts_kwargs = any(p.kind == inspect.Parameter.VAR_KEYWORD
+                                     for p in parameters.values())
+                kwargs = {}
+                if "context" in parameters or accepts_kwargs:
+                    kwargs["context"] = context
+                if "workspace" in parameters or accepts_kwargs:
+                    if workspace is not None:
+                        kwargs["workspace"] = workspace
+                if "credentials" in parameters or accepts_kwargs:
+                    if credentials is not None:
+                        kwargs["credentials"] = credentials
+                raw = contextual_runner(dict(task.input_data), **kwargs)
             else:
                 raw = agent.adapter.run(dict(task.input_data))
             if not isinstance(raw, Mapping):
@@ -288,6 +307,12 @@ class SupremeAgentCore:
         if removed:
             self._record("workspace_grant_revoked", grant_id=grant_id)
         return removed
+
+    def configure_credential_vault(self, vault: Any) -> None:
+        """Attach a trusted vault; adapters receive identity-bound access only."""
+        if not callable(getattr(vault, "resolve_for_agent", None)):
+            raise TypeError("Credential vault must expose resolve_for_agent")
+        self._credential_vault = vault
 
     def create_workspace_manager(self, root: str, *, max_file_bytes: int = 2_000_000):
         """Create a file workspace manager bound to this core's grant policy."""
