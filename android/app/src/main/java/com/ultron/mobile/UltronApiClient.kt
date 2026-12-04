@@ -36,7 +36,7 @@ class UltronApiClient {
     private fun execute(request: Request): JSONObject {
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IllegalStateException("ULTRON server request failed (\${response.code})")
+                throw IllegalStateException("ULTRON server request failed (${response.code})")
             }
             val body = response.body?.string()
                 ?: throw IllegalStateException("ULTRON server returned an empty response")
