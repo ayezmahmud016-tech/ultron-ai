@@ -67,11 +67,8 @@ class DockerExecutionSupervisor:
 
         with tempfile.TemporaryDirectory(prefix="ultron-docker-") as temp_dir:
             cidfile = str(Path(temp_dir) / "container.id")
-            args = docker_agent_args(
-                image=self._image, workspace_path=workspace, limits=self._limits,
-                network_enabled=self._network)
-            command = [self._docker, "run", "--cidfile", cidfile,
-                       "--log-driver=none", *args, *self._command]
+            socket_path = str(Path(temp_dir) / "credentials.sock")
+            broker = None
             process: subprocess.Popen | None = None
             output_chunks: list[bytes] = []
             output_size = 0
@@ -95,6 +92,22 @@ class DockerExecutionSupervisor:
                     output_chunks.append(chunk)
 
             try:
+                if self._credential_vault is not None:
+                    broker = ContainerUnixCredentialBroker(
+                        self._credential_vault, socket_path, agent_id=agent_id,
+                        container_id_provider=lambda: (
+                            Path(cidfile).read_text(encoding="ascii").strip()
+                            if Path(cidfile).is_file() else None
+                        ),
+                        peer_belongs_to_container=linux_cgroup_peer_verifier(),
+                    )
+                    broker.start()
+                args = docker_agent_args(
+                    image=self._image, workspace_path=workspace, limits=self._limits,
+                    network_enabled=self._network,
+                    credential_socket_path=socket_path if broker is not None else None)
+                command = [self._docker, "run", "--cidfile", cidfile,
+                           "--log-driver=none", *args, *self._command]
                 process = subprocess.Popen(
                     command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL, shell=False, close_fds=True)
@@ -126,11 +139,14 @@ class DockerExecutionSupervisor:
                     process.wait(timeout=2)
                 self._stop_container(cidfile)
                 raise ContainerExecutionError("Docker execution could not be started") from exc
+            finally:
+                if broker is not None:
+                    broker.close()
 
             if output_overflow.is_set():
                 self._stop_container(cidfile)
                 raise ContainerExecutionError("Agent container result exceeded the configured size limit")
-            if process.returncode != 0:
+            if process is None or process.returncode != 0:
                 self._stop_container(cidfile)
                 raise ContainerExecutionError("Agent container exited unsuccessfully")
             stdout = b"".join(output_chunks)
