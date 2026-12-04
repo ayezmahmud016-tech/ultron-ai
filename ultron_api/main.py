@@ -88,6 +88,8 @@ def auth_service() -> OwnerAuthService:
 def core_service() -> SupremeAgentCore:
     global _core
     if _core is None:
+        if auth_mode() == "supabase" and not os.environ.get("ULTRON_DATABASE_URL"):
+            raise HTTPException(status_code=503, detail="Supabase Auth mode requires ULTRON_DATABASE_URL")
         if os.environ.get("ULTRON_DATABASE_URL"):
             try:
                 if auth_mode() == "supabase":
