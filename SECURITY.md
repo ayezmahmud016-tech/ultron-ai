@@ -19,3 +19,10 @@
 
 ## Current status
 Imported packages are staged for review. They are not yet executable or activated in a production ULTRON runtime.
+
+## Workspace isolation
+- Give each agent a distinct workspace directory and a capability-limited workspace handle.
+- Cross-agent access is denied by default and requires an expiring, operation-scoped grant.
+- Reject path traversal, symbolic links, hidden/system paths, and oversized files.
+- Keep the workspace root private to the ULTRON service account; never expose it as a static web directory.
+- Application-level path checks do not replace OS/container isolation. Untrusted adapters must run in restricted processes/containers with no host or secret-store mounts.
