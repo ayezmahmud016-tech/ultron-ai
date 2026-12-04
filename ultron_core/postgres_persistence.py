@@ -388,7 +388,7 @@ class PostgresStore:
             return [{**row, "metadata": dict(row["metadata"])} for row in rows]
 
 
-def store_from_environment(owner_id: str | None = None):
+def store_from_environment(owner_id: str | None = None, *, auth_subject: str | None = None):
     """Build the configured store; SQLite remains the safe default until cutover."""
     database_url = os.environ.get("ULTRON_DATABASE_URL")
     if not database_url:
@@ -396,4 +396,4 @@ def store_from_environment(owner_id: str | None = None):
     selected_owner_id = os.environ.get("ULTRON_OWNER_ID") or owner_id
     if not selected_owner_id:
         raise PostgresConfigurationError("A stable owner ID is required with ULTRON_DATABASE_URL")
-    return PostgresStore(database_url, selected_owner_id)
+    return PostgresStore(database_url, selected_owner_id, auth_subject=auth_subject)
