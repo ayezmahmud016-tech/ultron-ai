@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from ultron_core.auth import AuthenticationError, OwnerAuthService
+from ultron_core.supabase_auth import SupabaseAuthVerifier, SupabaseAuthenticationError
 from ultron_core import Action, ApprovalTokenSigner, SupremeAgentCore
 from ultron_core.persistence import SQLiteStore
 from ultron_core.postgres_persistence import PostgresConfigurationError, store_from_environment
@@ -37,6 +38,7 @@ def initialize_optional_ai_providers() -> None:
         configure_openai_provider()
         configure_live_voice_from_environment()
 _auth: OwnerAuthService | None = None
+_supabase_auth: SupabaseAuthVerifier | None = None
 _core: SupremeAgentCore | None = None
 _signer: ApprovalTokenSigner | None = None
 _worker_supervisor: WorkerSupervisor | None = None
@@ -48,7 +50,26 @@ _live_session_registry: LiveSessionRegistry | None = None
 _bearer = HTTPBearer(auto_error=False)
 
 
+def supabase_auth_service() -> SupabaseAuthVerifier:
+    global _supabase_auth
+    if _supabase_auth is None:
+        try:
+            _supabase_auth = SupabaseAuthVerifier.from_environment()
+        except ValueError:
+            raise HTTPException(status_code=503, detail="Supabase Auth is not configured")
+    return _supabase_auth
+
+
+def auth_mode() -> str:
+    mode = os.environ.get("ULTRON_AUTH_MODE", "local").strip().lower()
+    if mode not in {"local", "supabase"}:
+        raise HTTPException(status_code=503, detail="ULTRON_AUTH_MODE must be local or supabase")
+    return mode
+
+
 def auth_service() -> OwnerAuthService:
+    if auth_mode() == "supabase":
+        raise HTTPException(status_code=404, detail="Local password authentication is disabled")
     global _auth
     if _auth is None:
         secret = os.environ.get("ULTRON_AUTH_SIGNING_SECRET")
@@ -69,7 +90,14 @@ def core_service() -> SupremeAgentCore:
     if _core is None:
         if os.environ.get("ULTRON_DATABASE_URL"):
             try:
-                store = store_from_environment(owner_id=auth_service().get_single_owner_id())
+                if auth_mode() == "supabase":
+                    owner_id = os.environ.get("ULTRON_OWNER_ID")
+                    owner_subject = os.environ.get("ULTRON_SUPABASE_OWNER_SUBJECT")
+                    if not owner_id or not owner_subject:
+                        raise RuntimeError("Supabase owner mapping is not configured")
+                    store = store_from_environment(owner_id=owner_id, auth_subject=owner_subject)
+                else:
+                    store = store_from_environment(owner_id=auth_service().get_single_owner_id())
             except (PostgresConfigurationError, OSError, RuntimeError):
                 raise HTTPException(status_code=503, detail="PostgreSQL persistence configuration is invalid")
         else:
@@ -179,8 +207,10 @@ def current_owner(credentials: HTTPAuthorizationCredentials | None = Depends(_be
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Bearer access token required")
     try:
+        if auth_mode() == "supabase":
+            return supabase_auth_service().verify_access(credentials.credentials)
         return auth_service().verify_access(credentials.credentials)
-    except AuthenticationError:
+    except (AuthenticationError, SupabaseAuthenticationError):
         raise HTTPException(status_code=401, detail="Invalid or expired access token")
 
 
@@ -408,6 +438,8 @@ def health():
 
 @app.post("/v1/auth/login")
 def login(body: LoginBody):
+    if auth_mode() == "supabase":
+        raise HTTPException(status_code=404, detail="Use Supabase Auth sign-in")
     try:
         return auth_service().login(body.username, body.password)
     except AuthenticationError:
@@ -416,6 +448,8 @@ def login(body: LoginBody):
 
 @app.post("/v1/auth/refresh")
 def refresh(body: RefreshBody):
+    if auth_mode() == "supabase":
+        raise HTTPException(status_code=404, detail="Refresh through Supabase Auth")
     try:
         return auth_service().refresh(body.refresh_token)
     except AuthenticationError:
@@ -423,8 +457,9 @@ def refresh(body: RefreshBody):
 
 
 @app.post("/v1/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
-def logout(body: RefreshBody, owner: dict = Depends(current_owner)):
-    auth_service().logout(body.refresh_token)
+def logout(body: RefreshBody | None = None, owner: dict = Depends(current_owner)):
+    if auth_mode() == "local" and body is not None:
+        auth_service().logout(body.refresh_token)
     return None
 
 
