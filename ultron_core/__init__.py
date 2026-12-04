@@ -17,6 +17,7 @@ from .container_preflight import ContainerPreflightError, ContainerPreflightRepo
 from .ai_provider import AIProviderError, AIResponse, OpenAIResponsesProvider, ULTRON_SYSTEM_INSTRUCTIONS, openai_provider_from_environment
 from .conversation_store import ConversationStore, ConversationStoreError
 from .live_voice import LiveVoiceError, LiveVoiceSession, OpenAILiveVoiceProvider, LIVE_VOICE_INSTRUCTIONS, live_voice_provider_from_environment
+from .live_session_registry import LiveSessionRegistry, LiveSessionRegistryError
 
 __all__ = [
     "Action", "AgentRegistration", "Approval", "Task", "TaskResult",
@@ -24,5 +25,5 @@ __all__ = [
     "ApprovalClaims", "ApprovalTokenError", "ApprovalTokenSigner",
     "AgentBlueprint", "AgentFactory", "WorkerSupervisor", "build_supervisor",
     "WorkspaceError", "WorkspaceHandle", "WorkspaceManager",
-    "SkillEntry", "SkillRegistry", "SkillRegistryError", "CredentialVault", "VaultError", "AgentCredentialAccess", "AgentExecutionContext", "CredentialBrokerError", "UnixCredentialBroker", "ContainerExecutionError", "DockerExecutionSupervisor", "DockerAgentAdapter", "ContainerCredentialDenied", "ContainerCredentialGate", "ContainerCredentialBrokerError", "ContainerCredentialClient", "ContainerUnixCredentialBroker", "linux_cgroup_peer_verifier", "ContainerPreflightError", "ContainerPreflightReport", "inspect_container_credential_host", "require_container_credential_host", "AIProviderError", "AIResponse", "OpenAIResponsesProvider", "ULTRON_SYSTEM_INSTRUCTIONS", "openai_provider_from_environment", "ConversationStore", "ConversationStoreError", "LiveVoiceError", "LiveVoiceSession", "OpenAILiveVoiceProvider", "LIVE_VOICE_INSTRUCTIONS", "live_voice_provider_from_environment",
+    "SkillEntry", "SkillRegistry", "SkillRegistryError", "CredentialVault", "VaultError", "AgentCredentialAccess", "AgentExecutionContext", "CredentialBrokerError", "UnixCredentialBroker", "ContainerExecutionError", "DockerExecutionSupervisor", "DockerAgentAdapter", "ContainerCredentialDenied", "ContainerCredentialGate", "ContainerCredentialBrokerError", "ContainerCredentialClient", "ContainerUnixCredentialBroker", "linux_cgroup_peer_verifier", "ContainerPreflightError", "ContainerPreflightReport", "inspect_container_credential_host", "require_container_credential_host", "AIProviderError", "AIResponse", "OpenAIResponsesProvider", "ULTRON_SYSTEM_INSTRUCTIONS", "openai_provider_from_environment", "ConversationStore", "ConversationStoreError", "LiveVoiceError", "LiveVoiceSession", "OpenAILiveVoiceProvider", "LIVE_VOICE_INSTRUCTIONS", "live_voice_provider_from_environment", "LiveSessionRegistry", "LiveSessionRegistryError",
 ]
