@@ -1,0 +1,59 @@
+# ULTRON Android voice client (Phase 24)
+
+This is the first Android foreground voice-client scaffold for the ULTRON API.
+
+## What is included
+
+- Kotlin Android application module, API 26+ and target SDK 36.
+- WebRTC Android dependency from Maven Central: \`io.github.webrtc-sdk:android:150.7871.09\`.
+- Owner sign-in against \`POST /v1/auth/login\`.
+- Access and rotating refresh tokens encrypted with an AES-GCM key held in Android Keystore.
+- Refresh-token rotation before a voice session is started.
+- Explicit Android \`RECORD_AUDIO\` runtime permission prompt.
+- WebRTC offer creation, ICE gathering, authenticated SDP exchange with
+  \`POST /v1/voice/session\`, remote SDP application, and remote audio playback
+  through the WebRTC audio device module.
+- Local peer shutdown and authenticated server-side hangup request.
+
+## Build
+
+Open the \`android/\` directory in Android Studio with JDK 17 and Android SDK 36.
+Let Android Studio provision a compatible Gradle installation, then build the
+\`app\` configuration. This repository currently does not include the Gradle
+wrapper binary and the Android module has not yet been compiled on a CI runner
+or tested on a physical phone.
+
+The WebRTC dependency is the published Maven Central package. See
+[webrtc-sdk/android](https://github.com/webrtc-sdk/android) and its current
+[release metadata](https://central.sonatype.com/artifact/io.github.webrtc-sdk/android).
+
+## Connect to a deployed ULTRON API
+
+1. Deploy the ULTRON API over HTTPS and configure \`ULTRON_OPENAI_API_KEY\`.
+2. Configure \`configure_live_voice_from_environment()\` in the trusted server bootstrap.
+3. Enter the HTTPS API base URL in the app, then sign in with the owner account.
+4. Tap **Start voice** and grant microphone permission when Android asks.
+5. Tap **End voice** when finished.
+
+The API key is never stored in the app. The app stores only owner access/refresh
+tokens, encrypted using Android Keystore. The server's owner access token expires
+quickly; the app rotates the refresh token before each new voice session.
+
+## Deliberate limitations
+
+- Foreground voice only. No background microphone, wake word, lock-screen launch,
+  Smart Wake & Show, or foreground microphone service is enabled.
+- No CRM, messaging, camera, file, payment, or device-control tools are attached
+  to GPT-Live yet. The voice prompt explicitly says those actions are unavailable.
+- No TURN server fallback is configured. Some carrier, office, or restrictive
+  Wi-Fi networks may require a deployment-owned TURN service.
+- No automatic retry after a network interruption; reconnect manually.
+- The current built-in \`marin\` voice is not Bangla-specific. Bangla pronunciation
+  and latency must be tested with native speakers before selecting a production
+  voice.
+- This starter UI is not a polished production dashboard and has no release
+  signing configuration.
+
+Do not use an HTTP server on a public network. Cleartext HTTP is allowed only for
+local emulator/development addresses by the API client. Keep server keys in the
+server's secret manager, never in Android resources, assets, Gradle files, or APKs.
