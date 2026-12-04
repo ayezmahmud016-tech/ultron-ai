@@ -1,7 +1,8 @@
 """PostgreSQL persistence adapter for ULTRON's private Supabase schema.
 
-The adapter is intentionally opt-in. Set ULTRON_DATABASE_URL and ULTRON_OWNER_ID
-in the trusted backend environment to select it; otherwise the API keeps SQLite.
+The adapter is intentionally opt-in. Set ULTRON_DATABASE_URL in the trusted backend
+environment; the API derives the owner ID from its single-owner auth database unless
+ULTRON_OWNER_ID is explicitly configured. Otherwise the API keeps SQLite.
 Never place the connection URL in a client, repository, or task payload.
 """
 from __future__ import annotations
