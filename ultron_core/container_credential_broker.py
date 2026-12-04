@@ -12,7 +12,7 @@ from typing import Any, Callable
 from .container_credential_gate import ContainerCredentialGate
 
 _CONTAINER_ID = re.compile(r"^[0-9a-f]{64}$")
-SOCKET_IN_CONTAINER = "/run/ultron/credentials.sock"
+SOCKET_IN_CONTAINER = "/tmp/ultron-credentials.sock"
 
 
 class ContainerCredentialBrokerError(RuntimeError):
