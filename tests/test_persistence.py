@@ -149,6 +149,18 @@ class SQLiteStoreTests(unittest.TestCase):
         self.assertTrue(self.store.release_task_lease("lease-task", "worker-a"))
         self.assertFalse(self.store.release_task_lease("lease-task", "worker-a"))
 
+    def test_workspace_grant_can_be_revoked_from_persistence(self):
+        from ultron_core import WorkspaceGrant
+        self.add_agent()
+        self.store.register_agent(agent_id="a2", display_name="Writer",
+            workspace_id="ws-a2", capabilities={"write"}, enabled=True, created_at=1)
+        grant = WorkspaceGrant("grant-persist", "a1", "ws-a2", frozenset({"read"}))
+        self.store.save_grant(grant, created_at=2)
+        self.assertEqual(self.store.list_workspace_grants()[0]["grant_id"], "grant-persist")
+        self.assertTrue(self.store.revoke_workspace_grant("grant-persist"))
+        self.assertFalse(self.store.revoke_workspace_grant("grant-persist"))
+        self.assertEqual(self.store.list_workspace_grants(), [])
+
     def test_completed_dispatch_releases_worker_lease(self):
         from ultron_core import Action, AgentRegistration, SupremeAgentCore
 
