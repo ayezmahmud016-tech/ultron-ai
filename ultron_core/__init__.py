@@ -6,6 +6,7 @@ from .orchestrator import SupremeAgentCore
 from .runtime import WorkerSupervisor, build_supervisor
 from .workspace import WorkspaceError, WorkspaceHandle, WorkspaceManager
 from .skill_registry import SkillEntry, SkillRegistry, SkillRegistryError
+from .credential_vault import CredentialVault, VaultError
 
 __all__ = [
     "Action", "AgentRegistration", "Approval", "Task", "TaskResult",
@@ -13,5 +14,5 @@ __all__ = [
     "ApprovalClaims", "ApprovalTokenError", "ApprovalTokenSigner",
     "AgentBlueprint", "AgentFactory", "WorkerSupervisor", "build_supervisor",
     "WorkspaceError", "WorkspaceHandle", "WorkspaceManager",
-    "SkillEntry", "SkillRegistry", "SkillRegistryError",
+    "SkillEntry", "SkillRegistry", "SkillRegistryError", "CredentialVault", "VaultError",
 ]
