@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from .container_policy import ContainerLimits, docker_agent_args
+from .container_credential_broker import ContainerUnixCredentialBroker, linux_cgroup_peer_verifier
 
 
 class ContainerExecutionError(RuntimeError):
@@ -27,7 +28,8 @@ class DockerExecutionSupervisor:
                  limits: ContainerLimits = ContainerLimits(),
                  network_enabled: bool = False,
                  max_payload_bytes: int = 1_000_000,
-                 max_result_bytes: int = 1_000_000) -> None:
+                 max_result_bytes: int = 1_000_000,
+                 credential_vault: Any | None = None) -> None:
         if "@sha256:" not in image or len(image.rsplit("@sha256:", 1)[-1]) != 64:
             raise ValueError("Container image must be pinned by a SHA-256 digest")
         digest = image.rsplit("@sha256:", 1)[-1]
@@ -49,6 +51,7 @@ class DockerExecutionSupervisor:
         self._network = network_enabled
         self._max_payload = max_payload_bytes
         self._max_result = max_result_bytes
+        self._credential_vault = credential_vault
 
     def run(self, *, agent_id: str, workspace_path: str | Path,
             payload: Mapping[str, Any]) -> Mapping[str, Any]:
