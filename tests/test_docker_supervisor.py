@@ -31,6 +31,9 @@ class DockerSupervisorTests(unittest.TestCase):
             cidfile.write_text("abcdef0123456789")
             if "slow-agent" in args:
                 time.sleep(5)
+            if "large-agent" in args:
+                sys.stdout.write("x" * 100000)
+                sys.exit(0)
             sys.stdout.write(json.dumps({"success": True, "output": {"ok": True}}))
             """), encoding="utf-8")
         self.docker.chmod(0o700)
@@ -67,6 +70,15 @@ class DockerSupervisorTests(unittest.TestCase):
             docker_executable=str(self.docker),
             limits=ContainerLimits(timeout_seconds=1))
         with self.assertRaises(ContainerExecutionError):
+            runner.run(agent_id="agent-a", workspace_path=self.workspace, payload={})
+
+
+    def test_result_output_is_hard_bounded_while_streaming(self):
+        runner = DockerExecutionSupervisor(
+            image="registry.example/agent@sha256:" + "d" * 64,
+            command=("large-agent",), workspace_root=self.workspace_root,
+            docker_executable=str(self.docker), max_result_bytes=32)
+        with self.assertRaisesRegex(ContainerExecutionError, "size limit"):
             runner.run(agent_id="agent-a", workspace_path=self.workspace, payload={})
 
     def test_payload_size_is_bounded(self):
