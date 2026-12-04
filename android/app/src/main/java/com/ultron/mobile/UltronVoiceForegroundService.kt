@@ -173,7 +173,7 @@ class UltronVoiceForegroundService : Service() {
 
     private fun scheduleReconnect(reason: String) {
         if (stopRequested || reconnectScheduled) return
-        if (reconnectAttempts >= 8) {
+        if (reconnectAttempts >= VoiceReconnectPolicy.MAX_ATTEMPTS) {
             updateNotification("Voice reconnect paused. Open ULTRON and tap Start voice.")
             voice?.stop()
             voice = null
@@ -181,9 +181,9 @@ class UltronVoiceForegroundService : Service() {
             return
         }
         reconnectAttempts += 1
-        val delaySeconds = minOf(30L, 1L shl (reconnectAttempts - 1))
+        val delaySeconds = VoiceReconnectPolicy.delaySeconds(reconnectAttempts)
         reconnectScheduled = true
-        updateNotification("$reason · retry $reconnectAttempts/8 in $delaySeconds s")
+        updateNotification("$reason · retry $reconnectAttempts/${VoiceReconnectPolicy.MAX_ATTEMPTS} in $delaySeconds s")
         mainHandler.postDelayed(reconnectRunnable, delaySeconds * 1000L)
     }
 
