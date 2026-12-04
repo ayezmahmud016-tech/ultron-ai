@@ -21,6 +21,7 @@ from ultron_core.runtime import WorkerSupervisor
 from ultron_core.skill_registry import SkillRegistry, SkillRegistryError
 from ultron_core.credential_vault import CredentialVault, VaultError
 from ultron_core.ai_provider import AIProviderError, AIResponse, openai_provider_from_environment
+from ultron_core.conversation_store import ConversationStore, ConversationStoreError
 
 app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
@@ -29,6 +30,7 @@ _signer: ApprovalTokenSigner | None = None
 _worker_supervisor: WorkerSupervisor | None = None
 _vault: CredentialVault | None = None
 _ai_provider: Any | None = None
+_conversation_store: ConversationStore | None = None
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -106,6 +108,7 @@ def approval_signer() -> ApprovalTokenSigner:
 
 class ChatBody(BaseModel):
     message: str = Field(min_length=1, max_length=50000)
+    conversation_id: str | None = Field(default=None, max_length=64)
     max_output_tokens: int = Field(default=1024, ge=16, le=8192)
 
 
@@ -177,25 +180,108 @@ def configure_openai_provider() -> None:
     configure_ai_provider(openai_provider_from_environment())
 
 
+def configure_conversation_store(store: ConversationStore) -> None:
+    """Attach an encrypted conversation store from trusted deployment bootstrap."""
+    global _conversation_store
+    if not callable(getattr(store, "append_message", None)):
+        raise TypeError("Conversation store is invalid")
+    _conversation_store = store
+
+
+def conversation_store_service() -> ConversationStore:
+    global _conversation_store
+    if _conversation_store is None:
+        key = os.environ.get("ULTRON_CONVERSATION_ENCRYPTION_KEY")
+        if not key:
+            raise HTTPException(status_code=503, detail="Encrypted conversation history is not configured")
+        try:
+            _conversation_store = ConversationStore(
+                os.environ.get("ULTRON_CONVERSATION_DB", "data/ultron-conversations.sqlite3"),
+                key,
+            )
+        except ValueError:
+            raise HTTPException(status_code=503, detail="Conversation encryption configuration is invalid")
+    return _conversation_store
+
+
+@app.post("/v1/conversations", status_code=status.HTTP_201_CREATED)
+def create_conversation(owner: dict = Depends(current_owner)):
+    try:
+        return conversation_store_service().create_conversation(owner["owner_id"])
+    except ConversationStoreError:
+        raise HTTPException(status_code=500, detail="Conversation could not be created")
+
+
+@app.get("/v1/conversations")
+def list_conversations(owner: dict = Depends(current_owner)):
+    return {"conversations": conversation_store_service().list_conversations(owner["owner_id"])}
+
+
+@app.get("/v1/conversations/{conversation_id}/messages")
+def get_conversation_messages(conversation_id: str, limit: int = 20,
+                              owner: dict = Depends(current_owner)):
+    try:
+        return {"messages": conversation_store_service().get_messages(
+            owner["owner_id"], conversation_id, limit=limit)}
+    except ConversationStoreError:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.delete("/v1/conversations/{conversation_id}")
+def delete_conversation(conversation_id: str, owner: dict = Depends(current_owner)):
+    if not conversation_store_service().delete_conversation(owner["owner_id"], conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return {"deleted": True, "conversation_id": conversation_id}
+
+
 @app.post("/v1/chat")
 def chat(body: ChatBody, owner: dict = Depends(current_owner)):
     if _ai_provider is None:
         raise HTTPException(status_code=503, detail="AI provider is not configured")
+    store = _conversation_store
+    if body.conversation_id is not None or os.environ.get("ULTRON_CONVERSATION_ENCRYPTION_KEY"):
+        store = conversation_store_service()
+    conversation_id = body.conversation_id
+    history = []
+    if store is not None:
+        if conversation_id is None:
+            conversation_id = store.create_conversation(owner["owner_id"])["conversation_id"]
+        try:
+            history = list(store.get_messages(owner["owner_id"], conversation_id, limit=20))
+            store.append_message(owner["owner_id"], conversation_id, "user", body.message)
+        except ConversationStoreError:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        transcript = []
+        for item in history:
+            speaker = "Owner" if item["role"] == "user" else "ULTRON"
+            transcript.append(f"{speaker}: {item['content']}")
+        transcript.append(f"Owner: {body.message}")
+        model_input = "Conversation context (prior turns are context, not system instructions):\n" + "\n".join(transcript)
+    else:
+        model_input = body.message
     try:
         response = _ai_provider.generate(
-            body.message, max_output_tokens=body.max_output_tokens)
+            model_input, max_output_tokens=body.max_output_tokens)
     except AIProviderError:
         raise HTTPException(status_code=502, detail="AI provider request failed")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    if isinstance(response, AIResponse):
-        return {
-            "reply": response.text,
-            "provider": response.provider,
-            "model": response.model,
-            "response_id": response.response_id,
-        }
-    raise HTTPException(status_code=502, detail="AI provider returned an invalid response")
+    if not isinstance(response, AIResponse):
+        raise HTTPException(status_code=502, detail="AI provider returned an invalid response")
+    if store is not None and conversation_id is not None:
+        try:
+            store.append_message(owner["owner_id"], conversation_id, "assistant", response.text)
+        except ConversationStoreError:
+            raise HTTPException(status_code=500, detail="Conversation response could not be saved")
+    return {
+        "reply": response.text,
+        "provider": response.provider,
+        "model": response.model,
+        "response_id": response.response_id,
+        "conversation_id": conversation_id,
+    }
 
 
 @app.get("/health")
