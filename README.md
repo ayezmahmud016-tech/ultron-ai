@@ -272,3 +272,45 @@ Credential events are recorded in a metadata-only audit trail (store, grant, all
 The orchestration core can be wired to a \`CredentialVault\` with \`core.configure_credential_vault(vault)\` (or through the API deployment helper \`configure_credential_vault(vault)\`). For adapters that need runtime context, implement \`run_with_context(payload, context)\`. The context binds the registered agent ID and exposes a narrow \`context.credentials.get(credential_id, purpose)\` method. The vault checks the exact agent/credential/purpose grant on every retrieval; no secret is copied into the task payload.
 
 Existing \`run(payload)\` adapters remain supported and receive no credential interface. Context-aware adapters may also accept \`workspace\` and/or \`credentials\` keyword parameters for compatibility. Keep secret values in process memory only for the shortest possible operation. Never return them in adapter output, exceptions, task results, logs, traces, or audit events. The Python in-process boundary is a capability boundary for trusted adapter code, not a sandbox against malicious Python; use isolated processes/containers and an external secret broker for untrusted adapters. The API accepts secrets only over a protected authenticated HTTPS connection; request-body and error logging must be redacted by the deployment.
+
+
+
+## Process-isolated adapter execution (Phase 11 foundation)
+
+`ultron_core.process_isolation.ProcessIsolatedAdapter` runs a deployment-allow-listed,
+importable adapter factory in a fresh child process. Only JSON-serializable task data
+and JSON results cross the process boundary. The runner enforces payload/result size
+limits, a bounded execution timeout, and hard termination (terminate, then kill when
+available) if the worker does not stop. Factory paths come only from trusted deployment
+configuration; task payloads and public API clients cannot select Python imports.
+
+Example trusted deployment configuration:
+
+```python
+from ultron_core.process_isolation import ProcessIsolatedAdapter
+
+trusted_factories = {
+    "reporting": "my_deployment.adapters:ReportingAdapter",
+}
+adapter = ProcessIsolatedAdapter(
+    "reporting",
+    allowed_factories=trusted_factories,
+    timeout_seconds=45,
+)
+```
+
+This wrapper currently implements the plain `run(payload)` adapter contract. It does
+not pass workspace handles or plaintext credentials into the child process. Do not put
+secrets in task payloads. A separate authenticated credential broker and workspace
+mount strategy are required before process-isolated adapters can use those resources.
+
+**Security boundary:** a child process is not a complete sandbox. Unless deployment
+uses separate OS identities or containers, the child may still inherit the service
+account's filesystem and network authority. Production isolation must additionally
+apply OS/container restrictions: non-root identity, read-only/minimal mounts, private
+per-agent writable workspace, network egress policy, CPU/memory/process limits,
+restricted environment variables, and an external secret broker. The current
+implementation is a hard-timeout/process-separation primitive, not a claim of hostile
+code containment. The in-process `run_with_context` credential integration remains
+for trusted adapters only; use the process wrapper only for adapters that do not need
+that context until brokered IPC is implemented.
