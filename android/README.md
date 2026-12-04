@@ -88,3 +88,21 @@ detector is allowed to request a voice session. It defaults to disabled. This is
 only the policy gate: no wake-word model, background audio listener, or automatic
 wake trigger is wired in yet. The model and device validation steps are tracked
 in docs/ANDROID_WAKE_WORD_PLAN.md.
+
+
+## WebRTC relay configuration (Phase 27)
+
+For networks that block direct peer connectivity, deploy a coturn server and set
+these server-only environment variables:
+
+- `ULTRON_TURN_URLS`: comma-separated `turn:` or `turns:` URLs, for example
+  `turn:turn.example.com:3478?transport=udp,turns:turn.example.com:5349`.
+- `ULTRON_TURN_SHARED_SECRET`: at least 32 random characters, matching coturn's
+  `static-auth-secret` when using TURN REST API authentication.
+- `ULTRON_TURN_CREDENTIAL_TTL_SECONDS`: optional, 60–3600 seconds (default 600).
+
+The authenticated `GET /v1/voice/ice-servers` endpoint issues short-lived
+HMAC-SHA1 REST credentials scoped to a hashed owner identifier. The shared secret
+never leaves the server. Keep the endpoint behind HTTPS and configure coturn's
+realm and authentication mode to match. Without these variables, the app safely
+uses STUN only; it cannot conjure a TURN relay that has not been deployed.
