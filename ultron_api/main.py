@@ -260,7 +260,7 @@ def create_voice_session(body: VoiceSessionBody, owner: dict = Depends(current_o
         raise HTTPException(status_code=422, detail=str(exc))
     try:
         live_session_registry_service().register(owner["owner_id"], session.session_id)
-    except LiveSessionRegistryError:
+    except Exception:
         try:
             _live_voice_provider.hangup_session(session.session_id)
         except Exception:
