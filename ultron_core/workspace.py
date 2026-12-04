@@ -114,7 +114,7 @@ class WorkspaceManager:
 
     def list_files(self, agent_id: str) -> tuple[str, ...]:
         base = self._agent_root(agent_id)
-        self._authorize(agent_id, f"agent:{agent_id}", "read")
+        self._authorize(agent_id, self._workspace_id(agent_id), "read")
         found: list[str] = []
         for path in base.rglob("*"):
             if path.is_symlink():
