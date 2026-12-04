@@ -7,6 +7,8 @@ class ApiContractTests(unittest.TestCase):
         self.assertIn("/health", paths)
         self.assertIn("/v1/chat", paths)
         self.assertIn("/v1/voice/session", paths)
+        self.assertIn("/v1/voice/sessions", paths)
+        self.assertIn("/v1/voice/session/{session_id}", paths)
         self.assertIn("/v1/conversations", paths)
         self.assertIn("/v1/conversations/{conversation_id}/messages", paths)
         self.assertIn("/v1/conversations/{conversation_id}", paths)
@@ -30,6 +32,8 @@ class ApiContractTests(unittest.TestCase):
         operation = app.openapi()["paths"]["/v1/owner/me"]["get"]
         self.assertTrue(operation.get("security"))
         voice_operation = app.openapi()["paths"]["/v1/voice/session"]["post"]
+        self.assertTrue(app.openapi()["paths"]["/v1/voice/sessions"]["get"].get("security"))
+        self.assertTrue(app.openapi()["paths"]["/v1/voice/session/{session_id}"]["delete"].get("security"))
         self.assertTrue(voice_operation.get("security"))
         chat_operation = app.openapi()["paths"]["/v1/chat"]["post"]
         conversations_operation = app.openapi()["paths"]["/v1/conversations"]["get"]
