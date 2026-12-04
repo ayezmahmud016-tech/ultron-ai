@@ -24,6 +24,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_agent_can_read_and_write_only_own_workspace(self):
         self.alpha.write_text("notes/plan.txt", "private alpha")
         self.assertEqual(self.alpha.read_text("notes/plan.txt"), "private alpha")
+        self.assertEqual(self.alpha.list_files(), ("notes/plan.txt",))
         with self.assertRaises(PolicyError):
             self.manager.read_other("agent-beta", "agent-alpha", "notes/plan.txt")
 
