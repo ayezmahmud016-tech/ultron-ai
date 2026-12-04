@@ -450,37 +450,21 @@ container UID can access only its own workspace while the service retains requir
 access. Validate UID/GID mapping on the target Docker/rootless-Docker host; do not
 solve permission errors by running agents as root or making workspaces world-writable.
 
-The Docker supervisor now drains stdout with a hard in-memory output bound and uses
-valid Docker kill/removal commands on timeout or overflow. Container credentials
-remain unavailable: the host Unix credential broker is not mounted or exposed to
-containers, and no ticket/secret is passed through stdin, environment variables,
-arguments, or workspace files. A dedicated per-container broker transport with
-OS-identity verification is required before credential-enabled container agents
-can be activated. Windows container runtime and named-pipe broker transport remain
-future work.
+The Docker supervisor drains stdout with a hard in-memory output bound and uses
+valid Docker kill/removal commands on timeout or overflow. Phase 17 adds an optional
+per-execution credential socket for Linux containers when a trusted deployment
+explicitly supplies the vault. Windows container runtime and named-pipe transport
+remain future work.
 
 
-## Container credential identity gate (Phase 17 foundation)
+## Container credential authorization gate (Phase 17)
 
-\`ultron_core.container_credential_gate.ContainerCredentialGate\` adds a fail-closed
-host-side authorization gate for a future container-specific credential transport.
-It binds one credential lookup to a fixed registered agent ID, expected container ID,
-and expected Linux UID/GID. Before asking the vault to resolve the exact
-credential/agent/purpose grant, it requires a trusted deployment-supplied verifier to
-prove that the peer PID belongs to that container. Missing verifiers, mismatched OS
-identity, failed membership checks, revoked grants, and other vault denials fail
-closed with a generic error.
+`ContainerCredentialGate` enforces a fixed agent ID, container ID, expected Linux
+UID/GID, and a trusted peer-to-container membership verifier before resolving the
+vault's exact credential/agent/purpose grant. The per-execution broker below uses
+this gate after checking Linux `SO_PEERCRED` and the live Docker cgroup identity.
+Missing or unsupported host identity information fails closed.
 
-This is an authorization primitive only. It does not create a socket, discover
-container membership, mount a broker endpoint, or deliver credentials to Docker.
-A production transport must obtain peer credentials from Linux \`SO_PEERCRED\` and
-provide a robust PID-to-container membership verifier tied to the live container
-(cgroup/container runtime state), protect the socket directory, and ensure the
-endpoint is mounted only into that container. Do not implement the verifier as a
-caller-supplied boolean, trust a PID alone, or share one endpoint across agents.
-Until that transport and its host-specific identity checks are implemented and
-tested on the target Linux/Docker runtime, container agents remain unable to access
-vault credentials. The existing PID-ticket Unix broker is not wired into Docker.
 
 
 ## Per-execution container credential bridge (Phase 17 implementation)
