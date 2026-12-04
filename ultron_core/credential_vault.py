@@ -48,6 +48,10 @@ class CredentialVault:
                 credential_id TEXT PRIMARY KEY, name TEXT NOT NULL,
                 ciphertext BLOB NOT NULL, created_at INTEGER NOT NULL,
                 revoked_at INTEGER)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS vault_audit(
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL, timestamp INTEGER NOT NULL,
+                credential_id TEXT, agent_id TEXT, purpose TEXT, grant_id TEXT)""")
             db.execute("""CREATE TABLE IF NOT EXISTS credential_grants(
                 grant_id TEXT PRIMARY KEY,
                 credential_id TEXT NOT NULL REFERENCES credentials(credential_id),
