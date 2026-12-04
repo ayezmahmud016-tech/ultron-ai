@@ -12,6 +12,7 @@ from .credential_broker import CredentialBrokerError, UnixCredentialBroker
 from .docker_supervisor import ContainerExecutionError, DockerExecutionSupervisor
 from .container_adapter import DockerAgentAdapter
 from .container_credential_gate import ContainerCredentialDenied, ContainerCredentialGate
+from .container_credential_broker import ContainerCredentialBrokerError, ContainerCredentialClient, ContainerUnixCredentialBroker, linux_cgroup_peer_verifier
 
 __all__ = [
     "Action", "AgentRegistration", "Approval", "Task", "TaskResult",
@@ -19,5 +20,5 @@ __all__ = [
     "ApprovalClaims", "ApprovalTokenError", "ApprovalTokenSigner",
     "AgentBlueprint", "AgentFactory", "WorkerSupervisor", "build_supervisor",
     "WorkspaceError", "WorkspaceHandle", "WorkspaceManager",
-    "SkillEntry", "SkillRegistry", "SkillRegistryError", "CredentialVault", "VaultError", "AgentCredentialAccess", "AgentExecutionContext", "CredentialBrokerError", "UnixCredentialBroker", "ContainerExecutionError", "DockerExecutionSupervisor", "DockerAgentAdapter", "ContainerCredentialDenied", "ContainerCredentialGate",
+    "SkillEntry", "SkillRegistry", "SkillRegistryError", "CredentialVault", "VaultError", "AgentCredentialAccess", "AgentExecutionContext", "CredentialBrokerError", "UnixCredentialBroker", "ContainerExecutionError", "DockerExecutionSupervisor", "DockerAgentAdapter", "ContainerCredentialDenied", "ContainerCredentialGate", "ContainerCredentialBrokerError", "ContainerCredentialClient", "ContainerUnixCredentialBroker", "linux_cgroup_peer_verifier",
 ]
