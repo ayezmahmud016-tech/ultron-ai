@@ -238,6 +238,8 @@ def delete_conversation(conversation_id: str, owner: dict = Depends(current_owne
 
 @app.post("/v1/chat")
 def chat(body: ChatBody, owner: dict = Depends(current_owner)):
+    if not body.message.strip():
+        raise HTTPException(status_code=422, detail="Message must not be blank")
     if _ai_provider is None:
         raise HTTPException(status_code=503, detail="AI provider is not configured")
     store = _conversation_store
