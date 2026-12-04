@@ -45,9 +45,14 @@ quickly; the app rotates the refresh token before each new voice session.
   Smart Wake & Show, or foreground microphone service is enabled.
 - No CRM, messaging, camera, file, payment, or device-control tools are attached
   to GPT-Live yet. The voice prompt explicitly says those actions are unavailable.
-- No TURN server fallback is configured. Some carrier, office, or restrictive
-  Wi-Fi networks may require a deployment-owned TURN service.
-- No automatic retry after a network interruption; reconnect manually.
+- The app fetches authenticated ICE server configuration. STUN is the default;
+  TURN relay is enabled only after the operator deploys coturn and configures
+  `ULTRON_TURN_URLS` and `ULTRON_TURN_SHARED_SECRET` on the API host.
+- The foreground service detects default-network changes and performs up to
+  eight automatic reconnection attempts with exponential backoff (maximum
+  30 seconds). Invalid/expired refresh credentials stop retries and require
+  the owner to sign in again. After retry exhaustion, the owner can tap Start
+  voice again.
 - The current built-in \`marin\` voice is not Bangla-specific. Bangla pronunciation
   and latency must be tested with native speakers before selecting a production
   voice.
@@ -106,3 +111,22 @@ HMAC-SHA1 REST credentials scoped to a hashed owner identifier. The shared secre
 never leaves the server. Keep the endpoint behind HTTPS and configure coturn's
 realm and authentication mode to match. Without these variables, the app safely
 uses STUN only; it cannot conjure a TURN relay that has not been deployed.
+
+
+## Android connection recovery (Phase 28)
+
+The microphone foreground service monitors Android's default network using
+`ConnectivityManager`. When the active network is lost, it schedules bounded
+retries; when a usable network returns, it accelerates the retry. Each attempt
+rotates the refresh token, fetches fresh ICE configuration, and creates a new
+WebRTC session. Retry delays grow exponentially up to 30 seconds, with eight
+attempts per automatic recovery cycle. The owner can manually start another
+cycle from the app. The service never bypasses Android microphone or background
+execution restrictions.
+
+## TURN deployment
+
+See [deploy/coturn/README.md](../deploy/coturn/README.md) for the Linux coturn
+Compose deployment and firewall requirements. This repository cannot deploy
+the relay to an unknown cloud host or configure its DNS/firewall. Until that
+operator step is completed, the app will use STUN only.
