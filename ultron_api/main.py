@@ -15,6 +15,7 @@ from ultron_core.auth import AuthenticationError, OwnerAuthService
 from ultron_core import Action, ApprovalTokenSigner, SupremeAgentCore
 from ultron_core.persistence import SQLiteStore
 from ultron_core.policy import PolicyError
+from ultron_core.models import WorkspaceGrant
 from ultron_core.runtime import WorkerSupervisor
 from ultron_core.skill_registry import SkillRegistry, SkillRegistryError
 
@@ -92,6 +93,13 @@ class CreateTaskBody(BaseModel):
 
 class ApprovalBody(BaseModel):
     approved: bool
+
+
+class WorkspaceGrantBody(BaseModel):
+    source_agent_id: str = Field(min_length=3, max_length=64)
+    target_agent_id: str = Field(min_length=3, max_length=64)
+    operations: list[str] = Field(min_length=1, max_length=2)
+    expires_at_epoch: int | None = None
 
 
 def current_owner(credentials: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> dict:
@@ -173,6 +181,49 @@ def list_skills(owner: dict = Depends(current_owner)):
 @app.get("/v1/agents")
 def list_agents(owner: dict = Depends(current_owner)):
     return {"agents": list(core_service().list_agents())}
+
+
+@app.get("/v1/workspace-grants")
+def list_workspace_grants(owner: dict = Depends(current_owner)):
+    return {"grants": list(core_service().list_workspace_grants())}
+
+
+@app.post("/v1/workspace-grants", status_code=status.HTTP_201_CREATED)
+def create_workspace_grant(body: WorkspaceGrantBody, owner: dict = Depends(current_owner)):
+    core = core_service()
+    agents = {agent["agent_id"] for agent in core.list_agents()}
+    if body.source_agent_id not in agents or body.target_agent_id not in agents:
+        raise HTTPException(status_code=404, detail="Source or target agent not found")
+    operations = frozenset(body.operations)
+    if not operations or not operations <= {"read", "write"}:
+        raise HTTPException(status_code=422, detail="Operations must contain read and/or write only")
+    if body.expires_at_epoch is not None and body.expires_at_epoch <= int(__import__("time").time()):
+        raise HTTPException(status_code=422, detail="Grant expiry must be in the future")
+    grant = WorkspaceGrant(
+        grant_id=str(uuid4()),
+        source_agent_id=body.source_agent_id,
+        target_workspace_id=f"agent:{body.target_agent_id}",
+        operations=operations,
+        expires_at_epoch=body.expires_at_epoch,
+    )
+    try:
+        core.add_workspace_grant(grant)
+    except (ValueError, PolicyError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {
+        "grant_id": grant.grant_id,
+        "source_agent_id": grant.source_agent_id,
+        "target_workspace_id": grant.target_workspace_id,
+        "operations": sorted(grant.operations),
+        "expires_at_epoch": grant.expires_at_epoch,
+    }
+
+
+@app.delete("/v1/workspace-grants/{grant_id}")
+def revoke_workspace_grant(grant_id: str, owner: dict = Depends(current_owner)):
+    if not core_service().revoke_workspace_grant(grant_id):
+        raise HTTPException(status_code=404, detail="Workspace grant not found")
+    return {"revoked": True, "grant_id": grant_id}
 
 
 @app.post("/v1/tasks", status_code=status.HTTP_201_CREATED)
