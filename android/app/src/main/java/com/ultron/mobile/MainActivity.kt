@@ -139,7 +139,21 @@ class MainActivity : ComponentActivity() {
             showStatus("Enter your ULTRON server URL.")
             return
         }
-        voice.start(baseUrl, current.accessToken)
+        lifecycleScope.launch {
+            try {
+                showStatus("Refreshing secure owner session…")
+                val refreshed = withContext(Dispatchers.IO) {
+                    api.refresh(baseUrl, current.refreshToken)
+                }
+                tokenStore.save(refreshed)
+                tokens = refreshed
+                voice.start(baseUrl, refreshed.accessToken)
+            } catch (_: Exception) {
+                tokenStore.clear()
+                tokens = null
+                showStatus("Owner session expired. Sign in again.")
+            }
+        }
     }
 
     private fun showStatus(message: String) {
