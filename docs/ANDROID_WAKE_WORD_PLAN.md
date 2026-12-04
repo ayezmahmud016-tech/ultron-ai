@@ -68,3 +68,14 @@ runtime's code license.
 - Confirm microphone notification, stop action, permission revocation, and
   force-stop behavior.
 - Keep the feature opt-in until false-positive and battery thresholds are met.
+
+
+## Model licensing note
+
+On 26 October 2026, an upstream sherpa-onnx maintainer confirmed in issue
+https://github.com/k2-fsa/sherpa-onnx/issues/3802 that the GigaSpeech English
+KWS model and the newer Chinese-English KWS model use Apache-2.0. The English
+model archive also includes its own README license statement. Keep that notice
+with any model files shipped by ULTRON. The training-data provenance and terms
+should remain documented separately; do not infer dataset rights from the
+runtime's license alone.
