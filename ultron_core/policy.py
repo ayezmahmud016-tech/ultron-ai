@@ -20,6 +20,8 @@ def authorize_workspace_access(
     grants: tuple[WorkspaceGrant, ...],
     now_epoch: int,
 ) -> None:
+    if not agent.enabled:
+        raise PolicyError(f"Agent {agent.agent_id!r} is disabled.")
     if requested_workspace_id == agent.workspace_id:
         return
     for grant in grants:
