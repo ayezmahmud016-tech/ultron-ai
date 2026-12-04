@@ -481,3 +481,50 @@ caller-supplied boolean, trust a PID alone, or share one endpoint across agents.
 Until that transport and its host-specific identity checks are implemented and
 tested on the target Linux/Docker runtime, container agents remain unable to access
 vault credentials. The existing PID-ticket Unix broker is not wired into Docker.
+
+
+## Per-execution container credential bridge (Phase 17 implementation)
+
+When a trusted deployment supplies \`credential_vault=\` to
+\`DockerExecutionSupervisor\`, each container execution gets a fresh Unix-domain
+socket in a private temporary directory. The supervisor bind-mounts only that socket
+at \`/run/ultron/credentials.sock\` inside the container. It is not mounted into the
+agent workspace, and no ticket or credential is placed in stdin, environment
+variables, command arguments, or task payloads.
+
+The host broker fixes the registered agent ID, obtains the connecting process PID,
+UID and GID using Linux \`SO_PEERCRED\`, reads the full container ID from Docker's
+cidfile, and checks that the host PID's \`/proc/<pid>/cgroup\` contains that exact
+Docker ID before calling the vault's exact agent/credential/purpose grant check.
+The container entrypoint can request a secret using
+\`ContainerCredentialClient.get(credential_id, purpose)\`. The secret exists in
+that requesting process and the broker response only; it must never be logged or
+included in task output. The endpoint closes after the container execution.
+
+Example trusted deployment setup:
+
+\`\`\`python
+vault = CredentialVault(vault_db_path, encryption_key)
+docker = DockerExecutionSupervisor(
+    image=pinned_image,
+    command=("python", "-m", "agent_entrypoint"),
+    workspace_root=workspace_root,
+    credential_vault=vault,
+)
+\`\`\`
+
+This is Linux-only and requires standard rootful Docker UID/GID mapping where the
+container process runs as 65532:65532. Rootless Docker, user-namespace remapping,
+nonstandard cgroup layouts/drivers, and hosts where the host process cannot inspect
+container cgroups are not supported by this default verifier and must fail closed.
+Validate the exact Docker/cgroup behavior on the deployment host before enabling
+credential grants. The socket is mode 0666 because the container's non-root UID
+must connect; its parent directory is mode 0700 and the socket is bind-mounted into
+only one container. All processes within that container share this trust boundary.
+Do not mount the Docker socket, vault database, or encryption key into an agent.
+
+The broker tests use an injected membership verifier to test authorization logic;
+they do not prove the host's actual Docker cgroup configuration. The full Docker
+credential path has not yet been exercised against a live Docker daemon. Credentials
+remain disabled unless a deployment explicitly supplies the vault and creates exact
+credential grants.
