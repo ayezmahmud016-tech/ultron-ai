@@ -265,3 +265,10 @@ Owner-authenticated endpoints:
 Trusted adapter code may call \`resolve_for_agent(credential_id, agent_id, purpose)\`. Access is denied unless the exact agent, credential and purpose have an active grant. No HTTP endpoint reveals decrypted values. This is a broker primitive: adapters must be explicitly wired to it by trusted deployment code; the generic worker does not inject credentials automatically. Use HTTPS, request-body redaction, restricted database permissions, encrypted backups, and a production secret manager before remote use. Do not send credentials through chat or commit them to Git.
 
 Credential events are recorded in a metadata-only audit trail (store, grant, allowed/denied access, and revocation). The audit never records decrypted values. The owner-only `GET /v1/credential-audit` endpoint exposes this history.
+
+
+## Agent Credential Integration Layer
+
+The orchestration core can be wired to a \`CredentialVault\` with \`core.configure_credential_vault(vault)\` (or through the API deployment helper \`configure_credential_vault(vault)\`). For adapters that need runtime context, implement \`run_with_context(payload, context)\`. The context binds the registered agent ID and exposes a narrow \`context.credentials.get(credential_id, purpose)\` method. The vault checks the exact agent/credential/purpose grant on every retrieval; no secret is copied into the task payload.
+
+Existing \`run(payload)\` adapters remain supported and receive no credential interface. Context-aware adapters may also accept \`workspace\` and/or \`credentials\` keyword parameters for compatibility. Keep secret values in process memory only for the shortest possible operation. Never return them in adapter output, exceptions, task results, logs, traces, or audit events. The Python in-process boundary is a capability boundary for trusted adapter code, not a sandbox against malicious Python; use isolated processes/containers and an external secret broker for untrusted adapters. The API accepts secrets only over a protected authenticated HTTPS connection; request-body and error logging must be redacted by the deployment.
