@@ -257,6 +257,31 @@ class SupremeAgentCore:
             restored += 1
         return restored
 
+    def list_workspace_grants(self) -> tuple[Mapping[str, Any], ...]:
+        """Return current scoped workspace grants without exposing private data."""
+        if self._store is not None:
+            records = self._store.list_workspace_grants()
+        else:
+            records = [{
+                "grant_id": grant.grant_id,
+                "source_agent_id": grant.source_agent_id,
+                "target_workspace_id": grant.target_workspace_id,
+                "operations": sorted(grant.operations),
+                "expires_at_epoch": grant.expires_at_epoch,
+            } for grant in self._grants]
+        return tuple(dict(item) for item in records)
+
+    def revoke_workspace_grant(self, grant_id: str) -> bool:
+        """Revoke a grant in memory and persistence immediately."""
+        before = len(self._grants)
+        self._grants = [grant for grant in self._grants if grant.grant_id != grant_id]
+        removed = len(self._grants) != before
+        if self._store is not None:
+            removed = self._store.revoke_workspace_grant(grant_id) or removed
+        if removed:
+            self._record("workspace_grant_revoked", grant_id=grant_id)
+        return removed
+
     def create_workspace_manager(self, root: str, *, max_file_bytes: int = 2_000_000):
         """Create a file workspace manager bound to this core's grant policy."""
         from .workspace import WorkspaceManager
