@@ -20,6 +20,7 @@ from ultron_core.models import WorkspaceGrant
 from ultron_core.runtime import WorkerSupervisor
 from ultron_core.skill_registry import SkillRegistry, SkillRegistryError
 from ultron_core.credential_vault import CredentialVault, VaultError
+from ultron_core.ai_provider import AIProviderError, AIResponse, openai_provider_from_environment
 
 app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
@@ -27,6 +28,7 @@ _core: SupremeAgentCore | None = None
 _signer: ApprovalTokenSigner | None = None
 _worker_supervisor: WorkerSupervisor | None = None
 _vault: CredentialVault | None = None
+_ai_provider: Any | None = None
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -102,6 +104,11 @@ def approval_signer() -> ApprovalTokenSigner:
     return _signer
 
 
+class ChatBody(BaseModel):
+    message: str = Field(min_length=1, max_length=50000)
+    max_output_tokens: int = Field(default=1024, ge=16, le=8192)
+
+
 class StoreCredentialBody(BaseModel):
     name: str = Field(min_length=2, max_length=128)
     secret_value: str = Field(min_length=1, max_length=65536)
@@ -155,6 +162,40 @@ def task_view(task) -> dict:
             "agent_id": task.agent_id, "capability": task.capability,
             "action": task.action.value, "workspace_id": task.workspace_id,
             "status": task.status.value, "approval_required": task.approval_id is not None}
+
+
+def configure_ai_provider(provider: Any) -> None:
+    """Attach a trusted text-generation provider from deployment bootstrap."""
+    global _ai_provider
+    if not callable(getattr(provider, "generate", None)):
+        raise TypeError("AI provider must expose generate(user_input)")
+    _ai_provider = provider
+
+
+def configure_openai_provider() -> None:
+    """Configure the OpenAI Responses API from ULTRON_OPENAI_* environment settings."""
+    configure_ai_provider(openai_provider_from_environment())
+
+
+@app.post("/v1/chat")
+def chat(body: ChatBody, owner: dict = Depends(current_owner)):
+    if _ai_provider is None:
+        raise HTTPException(status_code=503, detail="AI provider is not configured")
+    try:
+        response = _ai_provider.generate(
+            body.message, max_output_tokens=body.max_output_tokens)
+    except AIProviderError:
+        raise HTTPException(status_code=502, detail="AI provider request failed")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    if isinstance(response, AIResponse):
+        return {
+            "reply": response.text,
+            "provider": response.provider,
+            "model": response.model,
+            "response_id": response.response_id,
+        }
+    raise HTTPException(status_code=502, detail="AI provider returned an invalid response")
 
 
 @app.get("/health")
