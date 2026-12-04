@@ -1,0 +1,44 @@
+name: Cloud deployment validation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "compose.yaml"
+      - "requirements.txt"
+      - "ultron_api/**"
+      - "ultron_core/**"
+      - "skills/**"
+      - "deploy/cloud/**"
+      - ".github/workflows/deployment.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "compose.yaml"
+      - "requirements.txt"
+      - "ultron_api/**"
+      - "ultron_core/**"
+      - "skills/**"
+      - "deploy/cloud/**"
+      - ".github/workflows/deployment.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: |
+          cp deploy/cloud/.env.example .env
+          docker compose config --quiet
+      - name: Build API container
+        run: docker build --tag ultron-api:ci .
