@@ -1,0 +1,66 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      ULTRON_AUTH_DB: /app/data/auth.sqlite3
+      ULTRON_CORE_DB: /app/data/core.sqlite3
+      ULTRON_VAULT_DB: /app/data/vault.sqlite3
+      ULTRON_CONVERSATION_DB: /app/data/conversations.sqlite3
+      ULTRON_LIVE_SESSION_DB: /app/data/live-sessions.sqlite3
+    volumes:
+      - ultron_data:/app/data
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    networks:
+      - ultron_internal
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    init: true
+    environment:
+      ULTRON_DOMAIN: ${ULTRON_DOMAIN:?Set ULTRON_DOMAIN in .env}
+      ULTRON_TLS_EMAIL: ${ULTRON_TLS_EMAIL:?Set ULTRON_TLS_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/cloud/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - ultron_internal
+
+volumes:
+  ultron_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  ultron_internal:
+    driver: bridge
