@@ -52,7 +52,7 @@ class WorkspaceTests(unittest.TestCase):
         outside = Path(self.temp.name) / "outside"
         outside.mkdir()
         workspace = Path(self.temp.name) / "workspaces" / "agent-alpha"
-        workspace.mkdir(parents=True)
+        workspace.mkdir(parents=True, exist_ok=True)
         (workspace / "linked").symlink_to(outside, target_is_directory=True)
         with self.assertRaises(WorkspaceError):
             self.alpha.write_text("linked/should-not-exist.txt", "blocked")
