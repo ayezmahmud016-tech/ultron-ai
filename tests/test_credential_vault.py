@@ -18,6 +18,7 @@ class CredentialVaultTests(unittest.TestCase):
         self.assertNotIn(secret, repr(self.vault.list_credentials()))
         self.assertNotIn(secret.encode(), Path(self.vault.database_path).read_bytes())
         self.assertEqual(item["name"], "crm-api")
+        self.assertEqual(self.vault.list_audit_events()[0]["event_type"], "credential_stored")
 
     def test_default_deny_and_exact_agent_purpose_scope(self):
         item = self.vault.store("crm-api", "secret-value")
@@ -25,6 +26,7 @@ class CredentialVaultTests(unittest.TestCase):
             self.vault.resolve_for_agent(item["credential_id"], "crm-agent", "crm.read")
         self.vault.grant(item["credential_id"], "crm-agent", "crm.read")
         self.assertEqual(self.vault.resolve_for_agent(item["credential_id"], "crm-agent", "crm.read"), "secret-value")
+        self.assertIn("credential_access_allowed", [e["event_type"] for e in self.vault.list_audit_events()])
         with self.assertRaises(PermissionError):
             self.vault.resolve_for_agent(item["credential_id"], "other-agent", "crm.read")
         with self.assertRaises(PermissionError):
