@@ -2,6 +2,7 @@ package com.ultron.mobile
 
 import android.Manifest
 import android.os.Bundle
+import android.os.Build
 import android.text.InputType
 import android.view.ViewGroup
 import android.widget.Button
@@ -10,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -18,7 +20,6 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private lateinit var tokenStore: SecureTokenStore
     private lateinit var api: UltronApiClient
-    private lateinit var voice: UltronVoiceClient
     private lateinit var serverField: EditText
     private lateinit var usernameField: EditText
     private lateinit var passwordField: EditText
@@ -29,8 +30,14 @@ class MainActivity : ComponentActivity() {
     private val microphonePermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startVoice()
+        if (granted) requestNotificationPermissionOrStart()
         else showStatus("Microphone permission is required for a voice session.")
+    }
+
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        startVoiceService()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,7 +45,6 @@ class MainActivity : ComponentActivity() {
         tokenStore = SecureTokenStore(this)
         api = UltronApiClient()
         tokens = tokenStore.load()
-        voice = UltronVoiceClient(this, api) { message -> runOnUiThread { showStatus(message) } }
         buildScreen()
     }
 
@@ -87,12 +93,12 @@ class MainActivity : ComponentActivity() {
         }
         val stop = Button(this).apply {
             text = "End voice"
-            setOnClickListener { voice.stop() }
+            setOnClickListener { stopVoiceService() }
         }
         val logout = Button(this).apply {
             text = "Sign out"
             setOnClickListener {
-                voice.stop()
+                stopVoiceService()
                 tokenStore.clear()
                 tokens = null
                 showStatus("Signed out.")
@@ -137,7 +143,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVoice() {
-        val current = tokens ?: run {
+        if (tokens == null || tokenStore.load() == null) {
             showStatus("Sign in first.")
             return
         }
@@ -146,21 +152,34 @@ class MainActivity : ComponentActivity() {
             showStatus("Enter your ULTRON server URL.")
             return
         }
-        lifecycleScope.launch {
-            try {
-                showStatus("Refreshing secure owner session…")
-                val refreshed = withContext(Dispatchers.IO) {
-                    api.refresh(baseUrl, current.refreshToken)
-                }
-                tokenStore.save(refreshed)
-                tokens = refreshed
-                voice.start(baseUrl, refreshed.accessToken)
-            } catch (_: Exception) {
-                tokenStore.clear()
-                tokens = null
-                showStatus("Owner session expired. Sign in again.")
-            }
+        settings.edit().putString("server_url", baseUrl).apply()
+        showStatus("Starting visible microphone service…")
+        val intent = Intent(this, UltronVoiceForegroundService::class.java).apply {
+            action = UltronVoiceForegroundService.ACTION_START
         }
+        ContextCompat.startForegroundService(this, intent)
+    }
+
+    private fun requestNotificationPermissionOrStart() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            startVoice()
+        }
+    }
+
+    private fun startVoiceService() {
+        startVoice()
+    }
+
+    private fun stopVoiceService() {
+        val intent = Intent(this, UltronVoiceForegroundService::class.java).apply {
+            action = UltronVoiceForegroundService.ACTION_STOP
+        }
+        startService(intent)
+        showStatus("Voice stop requested.")
     }
 
     private fun showStatus(message: String) {
@@ -168,7 +187,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        voice.stop()
         super.onDestroy()
     }
 }
