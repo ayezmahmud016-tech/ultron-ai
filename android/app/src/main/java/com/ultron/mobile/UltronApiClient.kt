@@ -8,6 +8,12 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+data class IceServerConfig(
+    val urls: List<String>,
+    val username: String?,
+    val credential: String?
+)
+
 data class VoiceSessionAnswer(
     val sessionId: String,
     val sdpAnswer: String,
@@ -68,6 +74,31 @@ class UltronApiClient {
             .build()
         val json = execute(request)
         return OwnerTokens(json.getString("access_token"), json.getString("refresh_token"))
+    }
+
+    fun getIceServers(baseUrl: String, accessToken: String): List<IceServerConfig> {
+        val request = Request.Builder()
+            .url(endpoint(baseUrl, "/v1/voice/ice-servers"))
+            .header("Authorization", "Bearer $accessToken")
+            .get()
+            .build()
+        val json = execute(request)
+        val array = json.getJSONArray("ice_servers")
+        return (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            val urlsValue = item.get("urls")
+            val urls = when (urlsValue) {
+                is org.json.JSONArray -> (0 until urlsValue.length()).map { urlsValue.getString(it) }
+                is String -> listOf(urlsValue)
+                else -> emptyList()
+            }
+            require(urls.isNotEmpty()) { "ULTRON returned an empty ICE server list" }
+            IceServerConfig(
+                urls = urls,
+                username = item.optString("username").takeIf { it.isNotBlank() && it != "null" },
+                credential = item.optString("credential").takeIf { it.isNotBlank() && it != "null" }
+            )
+        }
     }
 
     fun createVoiceSession(baseUrl: String, accessToken: String, sdpOffer: String): VoiceSessionAnswer {
