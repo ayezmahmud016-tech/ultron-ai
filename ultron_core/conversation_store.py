@@ -1,6 +1,7 @@
 """Owner-scoped encrypted conversation history for ULTRON."""
 from __future__ import annotations
 
+import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -27,6 +28,11 @@ class ConversationStore:
             raise ValueError("A valid Fernet conversation key is required") from exc
         self._path = Path(db_path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
+        if self._path.is_symlink():
+            raise ValueError("Conversation database must not be a symbolic link")
+        descriptor = os.open(self._path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        os.close(descriptor)
+        os.chmod(self._path, 0o600)
         self._lock = RLock()
         self._initialize()
 
