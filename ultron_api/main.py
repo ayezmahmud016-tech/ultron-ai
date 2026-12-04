@@ -27,6 +27,14 @@ from ultron_core.live_session_registry import LiveSessionRegistry, LiveSessionRe
 from ultron_core.ice_config import build_ice_server_config
 
 app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
+
+
+@app.on_event("startup")
+def initialize_optional_ai_providers() -> None:
+    """Enable server-side AI and Live voice when an operator supplies an API key."""
+    if os.environ.get("ULTRON_OPENAI_API_KEY"):
+        configure_openai_provider()
+        configure_live_voice_from_environment()
 _auth: OwnerAuthService | None = None
 _core: SupremeAgentCore | None = None
 _signer: ApprovalTokenSigner | None = None
