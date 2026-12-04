@@ -7,6 +7,7 @@ class ApiContractTests(unittest.TestCase):
         self.assertIn("/health", paths)
         self.assertIn("/v1/chat", paths)
         self.assertIn("/v1/voice/session", paths)
+        self.assertIn("/v1/voice/ice-servers", paths)
         self.assertIn("/v1/voice/sessions", paths)
         self.assertIn("/v1/voice/session/{session_id}", paths)
         self.assertIn("/v1/conversations", paths)
