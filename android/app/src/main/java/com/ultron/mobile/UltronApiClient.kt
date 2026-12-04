@@ -26,9 +26,7 @@ class UltronApiClient {
     private fun endpoint(baseUrl: String, path: String): String {
         val base = baseUrl.trim().trimEnd('/')
         val uri = Uri.parse(base)
-        val localDevelopmentHost = uri.scheme == "http" &&
-            uri.host in setOf("10.0.2.2", "127.0.0.1", "localhost")
-        require(uri.scheme == "https" || localDevelopmentHost) {
+        require(uri.scheme == "https") {
             "Use HTTPS for the ULTRON server"
         }
         require(uri.host != null && uri.userInfo == null) {
