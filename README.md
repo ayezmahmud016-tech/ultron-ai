@@ -241,3 +241,5 @@ The owner-authenticated API now supports:
 - `DELETE /v1/workspace-grants/{grant_id}` — revoke a grant immediately.
 
 Grant creation checks that both agents are registered and accepts only `read` and/or `write`. Grants are persisted and restored by the core. The API is an owner control surface; adapters do not receive grant-management authority. Expired grants remain visible for audit but no longer authorize access.
+
+Adapters that need file access may implement `run_with_context(payload, *, workspace)`. After a workspace manager is configured on the core, dispatch supplies a `WorkspaceHandle` bound to that adapter's own agent ID. Existing `run(payload)` adapters remain compatible and receive no workspace object. The handle does not expose the workspace root or another agent's handle.
