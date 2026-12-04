@@ -78,5 +78,24 @@ class LiveVoiceProviderTests(unittest.TestCase):
             provider.create_session(sdp_offer="v=0", owner_id="owner")
 
 
+    def test_hangup_uses_provider_session_id(self):
+        calls = []
+        client = SimpleNamespace(live=SimpleNamespace(
+            sessions=SimpleNamespace(hangup=lambda session_id: calls.append(session_id))))
+        provider = OpenAILiveVoiceProvider(client=client)
+        provider.hangup_session("live_test")
+        self.assertEqual(calls, ["live_test"])
+
+    def test_hangup_provider_error_is_redacted(self):
+        def fail(session_id):
+            raise RuntimeError("private provider details")
+        client = SimpleNamespace(live=SimpleNamespace(
+            sessions=SimpleNamespace(hangup=fail)))
+        provider = OpenAILiveVoiceProvider(client=client)
+        with self.assertRaises(LiveVoiceError) as caught:
+            provider.hangup_session("live_test")
+        self.assertNotIn("private provider details", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
