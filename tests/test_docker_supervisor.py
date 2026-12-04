@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from cryptography.fernet import Fernet
 from ultron_core.credential_vault import CredentialVault
+from ultron_core.container_preflight import ContainerPreflightError
 
 from ultron_core.container_policy import ContainerLimits
 from ultron_core.docker_supervisor import ContainerExecutionError, DockerExecutionSupervisor
@@ -27,6 +28,10 @@ class DockerSupervisorTests(unittest.TestCase):
             #!/usr/bin/env python3
             import json, pathlib, sys, time
             args = sys.argv[1:]
+            if args and args[0] == "info":
+                print(json.dumps({"CgroupDriver": "systemd", "CgroupVersion": "2",
+                                  "SecurityOptions": ["name=seccomp", "name=cgroupns"]}))
+                sys.exit(0)
             input_data = sys.stdin.buffer.read()
             json.loads(input_data)
             assert input_data.endswith(bytes([10]))
@@ -69,6 +74,19 @@ class DockerSupervisorTests(unittest.TestCase):
         result = runner.run(agent_id="research-agent", workspace_path=self.workspace,
                             payload={"query": "safe"})
         self.assertEqual(result, {"credential_socket_mounted": True})
+
+    def test_vault_requires_successful_host_preflight(self):
+        vault = CredentialVault(str(self.root / "preflight-vault.sqlite3"), Fernet.generate_key())
+        def failed_preflight(*args, **kwargs):
+            return type("Result", (), {"returncode": 1, "stdout": "", "stderr": ""})()
+        runner = DockerExecutionSupervisor(
+            image="registry.example/agent@sha256:" + "a" * 64,
+            command=("agent-entrypoint",), workspace_root=self.workspace_root,
+            docker_executable=str(self.docker), credential_vault=vault,
+            credential_preflight_runner=failed_preflight)
+        with self.assertRaises(ContainerPreflightError):
+            runner.run(agent_id="research-agent", workspace_path=self.workspace,
+                       payload={"query": "safe"})
 
     def test_rejects_mutable_image_tag(self):
         with self.assertRaises(ValueError):
