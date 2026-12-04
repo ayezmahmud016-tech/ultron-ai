@@ -45,6 +45,16 @@ class SupremeAgentCoreTests(unittest.TestCase):
         with self.assertRaises(PolicyError):
             self.core.authorize_workspace_access("research", "ws-finance", "write")
 
+    def test_workspace_grant_can_be_listed_and_revoked(self):
+        grant = WorkspaceGrant("grant-revoke", "research", "ws-finance",
+                               frozenset({"read"}))
+        self.core.add_workspace_grant(grant)
+        self.assertEqual(self.core.list_workspace_grants()[0]["grant_id"], "grant-revoke")
+        self.assertTrue(self.core.revoke_workspace_grant("grant-revoke"))
+        self.assertFalse(self.core.revoke_workspace_grant("grant-revoke"))
+        with self.assertRaises(PolicyError):
+            self.core.authorize_workspace_access("research", "ws-finance", "read")
+
     def test_missing_capability_is_rejected(self):
         with self.assertRaises(PolicyError):
             self.core.create_task(owner_request_id="req-4", agent_id="research",
