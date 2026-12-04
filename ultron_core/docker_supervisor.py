@@ -102,7 +102,7 @@ class DockerExecutionSupervisor:
                                           daemon=True)
                 reader.start()
                 assert process.stdin is not None
-                process.stdin.write(payload_bytes + b"\\n")
+                process.stdin.write(payload_bytes + b"\n")
                 process.stdin.close()
                 try:
                     process.wait(timeout=self._limits.timeout_seconds)
