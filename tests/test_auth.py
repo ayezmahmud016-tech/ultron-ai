@@ -33,6 +33,16 @@ class OwnerAuthTests(unittest.TestCase):
         with self.assertRaises(AuthenticationError):
             self.auth.refresh(result["refresh_token"])
 
+    def test_single_owner_id_is_available_for_database_partition(self):
+        self.assertTrue(self.auth.get_single_owner_id())
+
+    def test_single_owner_id_rejects_multiple_active_owners(self):
+        with self.auth._db() as db:
+            db.execute("INSERT INTO owners(owner_id,username,salt,password_hash,created_at) VALUES(?,?,?,?,?)",
+                       ("second-owner", "owner2", b"x" * 16, b"y" * 64, 2))
+        with self.assertRaises(RuntimeError):
+            self.auth.get_single_owner_id()
+
     def test_bootstrap_is_one_time(self):
         with self.assertRaises(RuntimeError):
             self.auth.bootstrap_owner("owner2", "another-long-password")
