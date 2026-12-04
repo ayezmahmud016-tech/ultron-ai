@@ -9,6 +9,9 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.IBinder
 import android.os.Handler
@@ -30,6 +33,33 @@ class UltronVoiceForegroundService : Service() {
         private const val NOTIFICATION_ID = 4101
     }
 
+    private lateinit var connectivityManager: ConnectivityManager
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onLost(network: Network) {
+            if (sessionEstablished && !stopRequested) mainHandler.post {
+                scheduleReconnect("Internet connection lost")
+            }
+        }
+        override fun onAvailable(network: Network) {
+            if (reconnectAttempts > 0 && !stopRequested) mainHandler.post {
+                if (!connecting) {
+                    mainHandler.removeCallbacks(reconnectRunnable)
+                    reconnectScheduled = false
+                    reconnectRunnable.run()
+                }
+            }
+        }
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                reconnectAttempts > 0 && !stopRequested) mainHandler.post {
+                if (!connecting) {
+                    mainHandler.removeCallbacks(reconnectRunnable)
+                    reconnectScheduled = false
+                    reconnectRunnable.run()
+                }
+            }
+        }
+    }
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var tokenStore: SecureTokenStore
     private lateinit var api: UltronApiClient
@@ -53,13 +83,18 @@ class UltronVoiceForegroundService : Service() {
         super.onCreate()
         tokenStore = SecureTokenStore(this)
         api = UltronApiClient()
+        connectivityManager = getSystemService(ConnectivityManager::class.java)
+        try { connectivityManager.registerDefaultNetworkCallback(networkCallback) } catch (_: Exception) { }
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> requestStop()
-            else -> startVoice()
+            else -> {
+                reconnectAttempts = 0
+                startVoice()
+            }
         }
         return START_NOT_STICKY
     }
@@ -243,6 +278,7 @@ class UltronVoiceForegroundService : Service() {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(reconnectRunnable)
+        try { connectivityManager.unregisterNetworkCallback(networkCallback) } catch (_: Exception) { }
         voice?.stop()
         voice = null
         serviceScope.cancel()
