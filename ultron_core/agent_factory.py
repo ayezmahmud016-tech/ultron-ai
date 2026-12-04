@@ -43,6 +43,10 @@ class AgentFactory:
             raise ValueError("display_name is required")
         if blueprint.adapter_key not in self._adapters:
             raise PermissionError("Requested adapter is not in the trusted adapter catalog")
+        adapter = self._adapters[blueprint.adapter_key]
+        bound_agent_id = getattr(adapter, "bound_agent_id", None)
+        if bound_agent_id is not None and bound_agent_id != blueprint.agent_id:
+            raise PermissionError("Adapter is bound to a different agent identity")
         allowed = self._capabilities[blueprint.adapter_key]
         if not blueprint.capabilities or not blueprint.capabilities <= allowed:
             raise PermissionError("Agent requested capabilities outside its adapter grant")
