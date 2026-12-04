@@ -5,6 +5,7 @@ class ApiContractTests(unittest.TestCase):
     def test_health_and_owner_routes_are_registered(self):
         paths = app.openapi()["paths"]
         self.assertIn("/health", paths)
+        self.assertIn("/v1/chat", paths)
         self.assertIn("/v1/auth/login", paths)
         self.assertIn("/v1/auth/refresh", paths)
         self.assertIn("/v1/auth/logout", paths)
@@ -24,6 +25,8 @@ class ApiContractTests(unittest.TestCase):
     def test_owner_profile_requires_bearer_auth(self):
         operation = app.openapi()["paths"]["/v1/owner/me"]["get"]
         self.assertTrue(operation.get("security"))
+        chat_operation = app.openapi()["paths"]["/v1/chat"]["post"]
+        self.assertTrue(chat_operation.get("security"))
         skills_operation = app.openapi()["paths"]["/v1/skills"]["get"]
         self.assertTrue(skills_operation.get("security"))
 
