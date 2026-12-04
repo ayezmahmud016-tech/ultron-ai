@@ -11,8 +11,6 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
-from .policy import PolicyError
-
 _AGENT_ID = re.compile(r"^[a-z][a-z0-9_-]{2,63}$")
 
 
@@ -114,7 +112,7 @@ class WorkspaceManager:
 
     def list_files(self, agent_id: str) -> tuple[str, ...]:
         base = self._agent_root(agent_id)
-        self._authorize(agent_id, agent_id, "read")
+        self._authorize(agent_id, f"agent:{agent_id}", "read")
         found: list[str] = []
         for path in base.rglob("*"):
             if path.is_symlink():
