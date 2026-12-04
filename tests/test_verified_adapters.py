@@ -1,6 +1,7 @@
 import hashlib
 from pathlib import Path
 import unittest
+import tempfile
 
 from ultron_core.verified_adapters import (
     AdapterIntegrityError,
@@ -34,9 +35,10 @@ class VerifiedAdapterCatalogTests(unittest.TestCase):
             self._catalog().verify("missing")
 
     def test_source_outside_trusted_root_is_rejected(self):
-        catalog = self._catalog(root=Path(__file__).parent / "not-a-real-root")
-        with self.assertRaises(AdapterIntegrityError):
-            catalog.verify("echo")
+        with tempfile.TemporaryDirectory() as temporary_root:
+            catalog = self._catalog(root=Path(temporary_root))
+            with self.assertRaisesRegex(AdapterIntegrityError, "outside trusted roots"):
+                catalog.verify("echo")
 
 
 if __name__ == "__main__":
