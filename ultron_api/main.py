@@ -67,11 +67,12 @@ def auth_service() -> OwnerAuthService:
 def core_service() -> SupremeAgentCore:
     global _core
     if _core is None:
-        try:
-            store = store_from_environment(owner_id=auth_service().get_single_owner_id())
-        except (PostgresConfigurationError, OSError, RuntimeError):
-            raise HTTPException(status_code=503, detail="PostgreSQL persistence configuration is invalid")
-        if store is None:
+        if os.environ.get("ULTRON_DATABASE_URL"):
+            try:
+                store = store_from_environment(owner_id=auth_service().get_single_owner_id())
+            except (PostgresConfigurationError, OSError, RuntimeError):
+                raise HTTPException(status_code=503, detail="PostgreSQL persistence configuration is invalid")
+        else:
             store = SQLiteStore(os.environ.get("ULTRON_CORE_DB", "data/ultron-core.sqlite3"))
         _core = SupremeAgentCore(store=store)
         if _vault is not None:
