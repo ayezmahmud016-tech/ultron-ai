@@ -89,7 +89,7 @@ class UnixCredentialBroker:
                 registered = self._issued.get(nonce)
                 if nonce in self._consumed or registered != claims:
                     raise ValueError
-                if claims["pid"] != peer_pid or claims["exp"] < int(time.time()):
+                if claims["pid"] != peer_pid or claims["exp"] <= int(time.time()):
                     raise ValueError
                 self._consumed.add(nonce)
                 self._issued.pop(nonce, None)
