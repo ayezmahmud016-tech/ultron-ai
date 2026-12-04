@@ -630,3 +630,44 @@ for later retrieval. This is not a promise of zero data retention: the provider'
 applicable API data controls, abuse-monitoring retention, and organization settings
 still govern processing. Review the provider's current data controls before sending
 sensitive business or personal information.
+
+
+## GPT-Live voice session bridge (Phase 22 foundation)
+
+\`OpenAILiveVoiceProvider\` creates a server-owned GPT-Live 1.1 WebRTC session.
+The authenticated \`POST /v1/voice/session\` endpoint accepts the mobile/browser
+client's SDP offer, sends it to the OpenAI Live API using the server-only API key,
+and returns the session ID and SDP answer. The long-lived API key is never sent
+to the device. The session is configured with the ULTRON voice persona, a
+selectable approved built-in voice (default \`marin\`), a privacy-preserving
+hashed owner safety identifier, and \`store=False\`.
+
+Configure the provider in trusted server bootstrap:
+
+\`\`\`python
+from ultron_api.main import configure_live_voice_from_environment
+
+configure_live_voice_from_environment()
+\`\`\`
+
+- \`ULTRON_OPENAI_API_KEY\` — server-only OpenAI API key.
+- \`ULTRON_LIVE_MODEL\` — currently fixed to \`gpt-live-1.1\`.
+- \`ULTRON_LIVE_VOICE\` — optional approved voice name; defaults to \`marin\`.
+
+The client must create a WebRTC peer connection, capture microphone audio only
+after the owner grants OS permission, send its SDP offer to ULTRON, apply the
+returned SDP answer, and play the remote audio track. The Android/browser WebRTC
+client, reconnect/close lifecycle, background microphone service, wake-word
+handling, and audio-session UI have not yet been implemented.
+
+This voice session is conversational only. It has no tools or backend delegation
+connected yet, so it cannot access CRM, messages, files, cameras, device controls,
+payments, or execute tasks. It is explicitly instructed not to claim actions.
+Bangla-first behavior is prompted, but the default built-in voice is not a
+Bangla-specific voice; test Bangla pronunciation and naturalness before choosing
+a production voice. All spoken output must be disclosed as AI-generated.
+GPT-Live sessions are billed by duration; any later backend model/tool work is
+billed separately. See the official
+[GPT-Live guide](https://developers.openai.com/api/docs/guides/live),
+[session management](https://developers.openai.com/api/docs/guides/live-conversations),
+and [Live API reference](https://developers.openai.com/api/reference/python/resources/live/methods/create).
