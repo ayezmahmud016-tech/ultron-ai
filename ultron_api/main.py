@@ -80,6 +80,7 @@ def credential_vault() -> CredentialVault:
             raise HTTPException(status_code=503, detail="Credential vault is not configured")
         try:
             _vault = CredentialVault(os.environ.get("ULTRON_VAULT_DB", "data/ultron-vault.sqlite3"), key)
+            core_service().configure_credential_vault(_vault)
         except ValueError:
             raise HTTPException(status_code=503, detail="Credential vault configuration is invalid")
     return _vault
