@@ -28,7 +28,7 @@ class ContainerPolicyTests(unittest.TestCase):
             finally:
                 server.close()
             mount = next(x for x in args if "credentials.sock" in x)
-            self.assertIn("dst=/run/ultron/credentials.sock", mount)
+            self.assertIn("dst=/tmp/ultron-credentials.sock", mount)
 
     def test_credential_mount_rejects_regular_files(self):
         with tempfile.TemporaryDirectory() as temp:
