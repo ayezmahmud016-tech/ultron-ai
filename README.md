@@ -585,3 +585,41 @@ OpenAI API usage is billed separately from a ChatGPT subscription and requires a
 API key with model access and billing configured. See the official
 [OpenAI Python SDK](https://developers.openai.com/api/reference/python) and
 [Responses API reference](https://developers.openai.com/api/reference/python/resources/responses/methods/create).
+
+
+## Encrypted conversation history and owner-scoped sessions (Phase 21)
+
+\`ConversationStore\` stores conversation metadata in SQLite and encrypts every message
+body with Fernet before writing it to disk. Each conversation is bound to the
+authenticated owner ID. Listing returns metadata only; message reads, appends and
+deletion all enforce owner scope. Only user and assistant messages are stored.
+Conversation bodies are decrypted only when the authenticated owner requests history
+or when ULTRON builds recent context for a new turn.
+
+To enable local encrypted history, generate a separate Fernet key and configure it
+in the server's secret manager/environment:
+
+\`\`\`bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+\`\`\`
+
+- \`ULTRON_CONVERSATION_ENCRYPTION_KEY\` — required to enable persistent history.
+- \`ULTRON_CONVERSATION_DB\` — optional database path; defaults to
+  \`data/ultron-conversations.sqlite3\`.
+
+When this key is configured, \`POST /v1/chat\` creates a conversation if no
+\`conversation_id\` is supplied, stores the user and assistant messages encrypted,
+and includes up to the 20 most recent prior turns in the next model request.
+Without the key or an injected store, chat remains single-turn and no local
+conversation history is saved.
+
+Owner-authenticated endpoints:
+- \`POST /v1/conversations\` — create an empty conversation.
+- \`GET /v1/conversations\` — list the owner's conversations and message counts.
+- \`GET /v1/conversations/{conversation_id}/messages\` — read up to 100 messages.
+- \`DELETE /v1/conversations/{conversation_id}\` — delete one of the owner's conversations.
+
+SQLite secure-delete and WAL truncation are attempted on deletion, but encrypted
+database backups and filesystem snapshots have their own retention lifecycle. Losing
+the conversation key makes stored messages unrecoverable. Keep this key separate
+from the vault key, restrict database permissions, and never commit either key.
