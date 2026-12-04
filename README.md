@@ -512,3 +512,19 @@ they do not prove the host's actual Docker cgroup configuration. The full Docker
 credential path has not yet been exercised against a live Docker daemon. Credentials
 remain disabled unless a deployment explicitly supplies the vault and creates exact
 credential grants.
+
+
+## Container broker process-liveness hardening (Phase 18)
+
+The per-container broker now requires Linux \`pidfd_open\` in addition to
+\`SO_PEERCRED\`. It pins the connecting process with a pidfd, checks that the process
+is still alive before authorization and again before preparing the secret response,
+and closes the pidfd after the request. This reduces PID-reuse ambiguity between
+reading peer credentials and checking the container cgroup. Broker responses also
+reject secrets larger than 60 KB, and each request remains bounded by a small
+newline-delimited JSON limit and socket timeout.
+
+This requires a Linux kernel with pidfd support (Linux 5.3 or newer) and a Python
+runtime exposing \`os.pidfd_open\`. Unsupported systems fail closed rather than
+falling back to PID-only authorization. The pidfd does not replace cgroup membership
+verification, the vault's exact grant check, or the per-container socket boundary.
