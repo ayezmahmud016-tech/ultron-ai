@@ -4,6 +4,7 @@ from .approval_tokens import ApprovalClaims, ApprovalTokenError, ApprovalTokenSi
 from .models import Action, AgentRegistration, Approval, Task, TaskResult, TaskStatus, WorkspaceGrant
 from .orchestrator import SupremeAgentCore
 from .runtime import WorkerSupervisor, build_supervisor
+from .workspace import WorkspaceError, WorkspaceHandle, WorkspaceManager
 from .skill_registry import SkillEntry, SkillRegistry, SkillRegistryError
 
 __all__ = [
@@ -11,5 +12,6 @@ __all__ = [
     "TaskStatus", "WorkspaceGrant", "SupremeAgentCore",
     "ApprovalClaims", "ApprovalTokenError", "ApprovalTokenSigner",
     "AgentBlueprint", "AgentFactory", "WorkerSupervisor", "build_supervisor",
+    "WorkspaceError", "WorkspaceHandle", "WorkspaceManager",
     "SkillEntry", "SkillRegistry", "SkillRegistryError",
 ]
