@@ -51,6 +51,8 @@ def core_service() -> SupremeAgentCore:
     if _core is None:
         store = SQLiteStore(os.environ.get("ULTRON_CORE_DB", "data/ultron-core.sqlite3"))
         _core = SupremeAgentCore(store=store)
+        if _vault is not None:
+            _core.configure_credential_vault(_vault)
     return _core
 
 
@@ -58,6 +60,8 @@ def configure_core(core: SupremeAgentCore, signer: ApprovalTokenSigner | None = 
     """Inject the deployment's preconfigured core and optional approval signer."""
     global _core, _signer
     _core, _signer = core, signer
+    if _vault is not None:
+        _core.configure_credential_vault(_vault)
 
 
 def configure_worker_supervisor(supervisor: WorkerSupervisor, *, start: bool = True) -> None:
@@ -84,6 +88,7 @@ def credential_vault() -> CredentialVault:
 def configure_credential_vault(vault: CredentialVault) -> None:
     global _vault
     _vault = vault
+    core_service().configure_credential_vault(vault)
 
 
 def approval_signer() -> ApprovalTokenSigner:
