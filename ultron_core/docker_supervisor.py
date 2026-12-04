@@ -10,7 +10,7 @@ import json
 import os
 import subprocess
 import tempfile
-import time
+import threading
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -73,31 +73,67 @@ class DockerExecutionSupervisor:
             command = [self._docker, "run", "--cidfile", cidfile,
                        "--log-driver=none", *args, *self._command]
             process: subprocess.Popen | None = None
+            output_chunks: list[bytes] = []
+            output_size = 0
+            output_overflow = threading.Event()
+
+            def drain_stdout() -> None:
+                nonlocal output_size
+                assert process is not None and process.stdout is not None
+                while True:
+                    chunk = process.stdout.read(65536)
+                    if not chunk:
+                        return
+                    output_size += len(chunk)
+                    if output_size > self._max_result:
+                        output_overflow.set()
+                        try:
+                            process.kill()
+                        except OSError:
+                            pass
+                        return
+                    output_chunks.append(chunk)
+
             try:
                 process = subprocess.Popen(
                     command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL, shell=False, close_fds=True)
-                stdout, _ = process.communicate(
-                    input=payload_bytes + b"\n", timeout=self._limits.timeout_seconds)
-            except subprocess.TimeoutExpired as exc:
-                if process is not None:
+                reader = threading.Thread(target=drain_stdout, name="ultron-container-output",
+                                          daemon=True)
+                reader.start()
+                assert process.stdin is not None
+                process.stdin.write(payload_bytes + b"\\n")
+                process.stdin.close()
+                try:
+                    process.wait(timeout=self._limits.timeout_seconds)
+                except subprocess.TimeoutExpired as exc:
                     process.kill()
-                    try:
-                        process.communicate(timeout=2)
-                    except Exception:
-                        pass
-                self._stop_container(cidfile)
-                raise ContainerExecutionError("Agent container exceeded its wall-clock timeout") from exc
+                    process.wait(timeout=2)
+                    reader.join(timeout=2)
+                    self._stop_container(cidfile)
+                    raise ContainerExecutionError(
+                        "Agent container exceeded its wall-clock timeout") from exc
+                reader.join(timeout=2)
+                if reader.is_alive():
+                    process.kill()
+                    self._stop_container(cidfile)
+                    raise ContainerExecutionError("Agent output stream did not close")
+            except ContainerExecutionError:
+                raise
             except OSError as exc:
+                if process is not None and process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=2)
                 self._stop_container(cidfile)
                 raise ContainerExecutionError("Docker execution could not be started") from exc
 
+            if output_overflow.is_set():
+                self._stop_container(cidfile)
+                raise ContainerExecutionError("Agent container result exceeded the configured size limit")
             if process.returncode != 0:
                 self._stop_container(cidfile)
                 raise ContainerExecutionError("Agent container exited unsuccessfully")
-            if len(stdout) > self._max_result:
-                self._stop_container(cidfile)
-                raise ContainerExecutionError("Agent container result exceeded the configured size limit")
+            stdout = b"".join(output_chunks)
             try:
                 result = json.loads(stdout.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -113,11 +149,17 @@ class DockerExecutionSupervisor:
             return
         if not container_id or any(ch not in "0123456789abcdef" for ch in container_id.lower()):
             return
-        for action in ("kill", "rm"):
-            try:
-                subprocess.run([self._docker, action, "--force", container_id],
-                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL, timeout=5, check=False,
-                               shell=False, close_fds=True)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
+        try:
+            subprocess.run([self._docker, "kill", container_id],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5, check=False,
+                           shell=False, close_fds=True)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        try:
+            subprocess.run([self._docker, "rm", "--force", container_id],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=5, check=False,
+                           shell=False, close_fds=True)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
