@@ -394,3 +394,66 @@ automatically by the Supreme Agent runtime, and it does not yet connect the cred
 broker to containers. The Linux Unix-socket credential broker is a separate primitive;
 a future container integration must use a broker transport accessible only to that
 container identity, not mount the vault or pass secrets as environment variables.
+
+
+## Secure container-agent runtime integration (Phase 16)
+
+`ultron_core.container_adapter.DockerAgentAdapter` binds one fixed agent ID and
+one direct child workspace directory to a trusted `DockerExecutionSupervisor`.
+Register this adapter through the existing `AgentFactory` trusted adapter catalog,
+then use the existing SQLite-backed `WorkerSupervisor` to poll and dispatch tasks.
+The adapter contract is deliberately the simple `run(payload)` form, so the
+orchestrator does not hand an in-process credential or workspace object to container
+code. Task payloads cannot override the agent identity, workspace, image, command,
+Docker executable, or network policy.
+
+Example deployment wiring (run only in trusted bootstrap code):
+
+```python
+from pathlib import Path
+from ultron_core import (
+    AgentBlueprint, AgentFactory, DockerAgentAdapter,
+    DockerExecutionSupervisor, WorkerSupervisor,
+)
+from ultron_api.main import configure_core, configure_worker_supervisor
+
+workspace_root = Path("/srv/ultron/workspaces")
+workspace_root.mkdir(parents=True, exist_ok=True)
+docker = DockerExecutionSupervisor(
+    image="registry.example/ultron-agent@sha256:" + "<64-hex-digest>",
+    command=("python", "-m", "agent_entrypoint"),
+    workspace_root=workspace_root,
+)
+adapter = DockerAgentAdapter(
+    "research-agent", docker, workspace_root=workspace_root,
+)
+factory = AgentFactory(
+    core,
+    trusted_adapters={"research-container": adapter},
+    adapter_capabilities={"research-container": frozenset({"research"})},
+)
+factory.create(AgentBlueprint(
+    agent_id="research-agent",
+    display_name="Research Agent",
+    adapter_key="research-container",
+    capabilities=frozenset({"research"}),
+))
+configure_core(core)
+configure_worker_supervisor(WorkerSupervisor(core), start=True)
+```
+
+The example is a deployment pattern, not an active installation. Provide a real
+64-character image digest and an initialized persistent `core` before use. The
+workspace host permissions must be deliberately configured so the non-root
+container UID can access only its own workspace while the service retains required
+access. Validate UID/GID mapping on the target Docker/rootless-Docker host; do not
+solve permission errors by running agents as root or making workspaces world-writable.
+
+The Docker supervisor now drains stdout with a hard in-memory output bound and uses
+valid Docker kill/removal commands on timeout or overflow. Container credentials
+remain unavailable: the host Unix credential broker is not mounted or exposed to
+containers, and no ticket/secret is passed through stdin, environment variables,
+arguments, or workspace files. A dedicated per-container broker transport with
+OS-identity verification is required before credential-enabled container agents
+can be activated. Windows container runtime and named-pipe broker transport remain
+future work.
