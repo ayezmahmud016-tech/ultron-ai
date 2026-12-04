@@ -47,6 +47,16 @@ class WorkspaceTests(unittest.TestCase):
         with self.assertRaises(WorkspaceError):
             handle.write_text("large.txt", "12345")
 
+    def test_rejects_symlinked_parent_before_creating_children(self):
+        outside = Path(self.temp.name) / "outside"
+        outside.mkdir()
+        workspace = Path(self.temp.name) / "workspaces" / "agent-alpha"
+        workspace.mkdir(parents=True)
+        (workspace / "linked").symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(WorkspaceError):
+            self.alpha.write_text("linked/should-not-exist.txt", "blocked")
+        self.assertFalse((outside / "should-not-exist.txt").exists())
+
     def test_rejects_symbolic_links(self):
         self.alpha.write_text("safe.txt", "ok")
         link = Path(self.temp.name) / "workspaces" / "agent-alpha" / "link.txt"
