@@ -25,6 +25,9 @@ class DockerSupervisorTests(unittest.TestCase):
             #!/usr/bin/env python3
             import json, pathlib, sys, time
             args = sys.argv[1:]
+            input_data = sys.stdin.buffer.read()
+            json.loads(input_data)
+            assert input_data.endswith(b"\n")
             if args and args[0] in ("kill", "rm"):
                 sys.exit(0)
             cidfile = pathlib.Path(args[args.index("--cidfile") + 1])
