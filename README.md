@@ -371,3 +371,26 @@ restrict ptrace/process inspection: PID verification alone does not stop a same-
 process from inspecting another process on a permissive host. This module is a
 broker primitive and is not yet wired into `ProcessIsolatedAdapter` or Docker
 execution. It does not make a same-UID Python process a complete security sandbox.
+
+
+## Digest-pinned Docker execution supervisor (Phase 15 foundation)
+
+`ultron_core.docker_supervisor.DockerExecutionSupervisor` is a trusted deployment-side
+runner that launches a fixed container command with an immutable SHA-256 image digest.
+It uses an argument array with `shell=False`, a per-agent workspace beneath a configured
+workspace root, the restrictive flags from `container_policy.py`, bounded JSON input
+and output, a wall-clock timeout, and best-effort container kill/removal on timeout.
+Task payloads cannot choose the image, command, Docker executable or workspace root.
+No credentials are injected into environment variables, CLI arguments or workspace
+mounts. The Docker daemon itself is privileged and must be accessible only to trusted
+deployment code; never expose Docker socket access to agents or public API clients.
+
+This runner currently accepts JSON input on container stdin and expects one JSON object
+on stdout. Configure a small dedicated agent entrypoint in the pinned image. Docker
+daemon availability, image signature/provenance verification, host AppArmor/SELinux
+and seccomp profiles, per-agent OS identity, log/metrics collection, and production
+orchestration remain deployment responsibilities. The runner is not yet registered
+automatically by the Supreme Agent runtime, and it does not yet connect the credential
+broker to containers. The Linux Unix-socket credential broker is a separate primitive;
+a future container integration must use a broker transport accessible only to that
+container identity, not mount the vault or pass secrets as environment variables.
