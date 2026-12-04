@@ -78,7 +78,7 @@ def docker_agent_args(*, image: str, workspace_path: str | Path,
         socket_text = str(socket_path)
         if any(ch in socket_text for ch in (":", ",", "\\n", "\\r")):
             raise ValueError("Credential socket path contains unsupported Docker mount characters")
-        args.append(f"--mount=type=bind,src={socket_text},dst=/run/ultron/credentials.sock")
+        args.append(f"--mount=type=bind,src={socket_text},dst=/tmp/ultron-credentials.sock")
     args.append("--network=bridge" if network_enabled else "--network=none")
     args.append(image)
     return args
