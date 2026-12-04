@@ -764,3 +764,53 @@ persistent IPv4-only clients.
   not replayed automatically.
 - A real PostgreSQL integration test requires a dedicated login URL supplied through
   `ULTRON_TEST_DATABASE_URL`; configuration tests run without database credentials.
+
+
+## Supabase Auth integration (Phase 20)
+
+The API supports an opt-in `ULTRON_AUTH_MODE=supabase` deployment mode. In this
+mode, every protected API request sends the supplied bearer access token to this
+project's Supabase Auth `/auth/v1/user` endpoint over HTTPS. Supabase validates
+the session and returns the authenticated user. ULTRON then requires the returned
+UUID to match `ULTRON_SUPABASE_OWNER_SUBJECT`; a different signed-in user is
+rejected even if their editable user metadata claims an administrator role.
+Authorization does not trust `user_metadata`.
+
+The owner mapping is explicit and single-owner:
+- `ULTRON_OWNER_ID` — stable ULTRON owner partition identifier.
+- `ULTRON_SUPABASE_OWNER_SUBJECT` — the UUID of the one Supabase Auth user allowed
+  to control this ULTRON instance.
+- `SUPABASE_URL` — project URL (HTTPS origin).
+- `SUPABASE_PUBLISHABLE_KEY` — publishable key used only as the public API key
+  header when asking Supabase Auth to validate a bearer token. It is not a service
+  role or secret key.
+- `ULTRON_DATABASE_URL` — dedicated PostgreSQL login URL for the trusted backend.
+
+When Supabase mode is selected, PostgreSQL is mandatory. The backend binds the
+configured Auth UUID to `ultron.owners.auth_subject` and refuses startup/use if
+that owner row is already bound to another subject or is disabled. The existing
+local `/v1/auth/login` and `/v1/auth/refresh` endpoints are disabled in this mode;
+mobile/web clients must sign in and refresh through Supabase Auth, then send the
+Supabase access token as the ULTRON API bearer token. `/v1/auth/logout` does not
+revoke Supabase sessions; clients must call Supabase Auth sign-out/refresh-session
+APIs themselves.
+
+Example backend-only environment:
+```env
+ULTRON_AUTH_MODE=supabase
+SUPABASE_URL=https://wllqetfniynsqwvbvffj.supabase.co
+SUPABASE_PUBLISHABLE_KEY=<your project publishable key>
+ULTRON_SUPABASE_OWNER_SUBJECT=<your Supabase Auth user UUID>
+ULTRON_OWNER_ID=<stable ULTRON owner ID>
+ULTRON_DATABASE_URL=<dedicated TLS PostgreSQL connection URL>
+```
+
+Do not commit environment files or credentials. Never use a Supabase secret/service
+role key as the publishable key, database password, or mobile-app credential. The
+current implementation validates sessions with the Auth user endpoint on each
+request, including projects still using legacy HS256 signing keys. This favors
+correctness and compatibility over latency; monitor Auth request latency and add a
+carefully bounded verifier cache only if later required. Multi-owner accounts,
+MFA policy enforcement for privileged actions, session revocation propagation,
+and client-side Supabase sign-in UI remain separate work. No Supabase user was
+created and no production backend was switched over by this code change.
