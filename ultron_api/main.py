@@ -435,7 +435,24 @@ def chat(body: ChatBody, owner: dict = Depends(current_owner)):
 
 @app.get("/health")
 def health():
+    """Liveness only: confirms the HTTP process is responding."""
     return {"service": "ultron-api", "status": "ok"}
+
+
+@app.get("/ready")
+def readiness():
+    """Readiness check that validates required auth configuration and persistence."""
+    try:
+        mode = auth_mode()
+        if mode == "supabase":
+            supabase_auth_service()
+        core_service()
+    except HTTPException as exc:
+        raise HTTPException(status_code=503, detail="Backend dependencies are not ready") from exc
+    except Exception as exc:
+        # Do not expose connection strings, SQL errors, or provider details.
+        raise HTTPException(status_code=503, detail="Backend dependencies are not ready") from exc
+    return {"service": "ultron-api", "status": "ready", "auth_mode": mode}
 
 
 @app.post("/v1/auth/login")
