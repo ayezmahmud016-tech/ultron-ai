@@ -548,3 +548,40 @@ Preflight is a compatibility check, not proof that every container cgroup is cor
 At request time the broker still checks the actual peer PID against the full Docker
 container ID and exact UID/GID. Any mismatch is denied. Rootless Docker and user
 namespace remapping remain unsupported by the default configuration.
+
+
+## Real AI provider and authenticated chat (Phase 20 foundation)
+
+\`ultron_core.ai_provider.OpenAIResponsesProvider\` connects ULTRON to the official
+OpenAI Python SDK and Responses API. It uses a Bangla-first system persona aligned
+with \`docs/IDENTITY_AND_VOICE.md\`, bounded input/output sizes, configurable timeouts
+and retries, generic redacted provider errors, and \`store=False\` on each response.
+The provider does not receive external tools, so it cannot independently send
+messages, access accounts, run commands, or perform business actions.
+
+Install dependencies from \`requirements.txt\`. Configure these values only in the
+server's environment or secret manager:
+
+- \`ULTRON_OPENAI_API_KEY\` — API key; never commit it or send it through chat.
+- \`ULTRON_OPENAI_MODEL\` — optional model override; default is \`gpt-6.2-astra\`.
+- \`ULTRON_OPENAI_TIMEOUT_SECONDS\` — optional request timeout; default 45 seconds.
+- \`ULTRON_OPENAI_MAX_RETRIES\` — optional retry count; default 1, maximum 3.
+
+In trusted deployment bootstrap code:
+
+\`\`\`python
+from ultron_api.main import configure_openai_provider
+
+configure_openai_provider()
+\`\`\`
+
+The owner-authenticated \`POST /v1/chat\` endpoint accepts a message and optional
+output-token limit. It returns the model reply and provider/model/response metadata.
+The endpoint is single-turn at this stage; persistent conversation history,
+streaming to the mobile client, speech input/output, specialist tool calling,
+Supreme Agent task routing, and live deployment are subsequent phases.
+
+OpenAI API usage is billed separately from a ChatGPT subscription and requires an
+API key with model access and billing configured. See the official
+[OpenAI Python SDK](https://developers.openai.com/api/reference/python) and
+[Responses API reference](https://developers.openai.com/api/reference/python/resources/responses/methods/create).
