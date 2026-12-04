@@ -488,7 +488,7 @@ vault credentials. The existing PID-ticket Unix broker is not wired into Docker.
 When a trusted deployment supplies \`credential_vault=\` to
 \`DockerExecutionSupervisor\`, each container execution gets a fresh Unix-domain
 socket in a private temporary directory. The supervisor bind-mounts only that socket
-at \`/run/ultron/credentials.sock\` inside the container. It is not mounted into the
+at \`/tmp/ultron-credentials.sock\` inside the container. It is not mounted into the
 agent workspace, and no ticket or credential is placed in stdin, environment
 variables, command arguments, or task payloads.
 
