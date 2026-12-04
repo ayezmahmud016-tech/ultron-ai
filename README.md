@@ -410,6 +410,7 @@ Docker executable, or network policy.
 Example deployment wiring (run only in trusted bootstrap code):
 
 ```python
+import os
 from pathlib import Path
 from ultron_core import (
     AgentBlueprint, AgentFactory, DockerAgentAdapter,
@@ -420,7 +421,7 @@ from ultron_api.main import configure_core, configure_worker_supervisor
 workspace_root = Path("/srv/ultron/workspaces")
 workspace_root.mkdir(parents=True, exist_ok=True)
 docker = DockerExecutionSupervisor(
-    image="registry.example/ultron-agent@sha256:" + "<64-hex-digest>",
+    image="registry.example/ultron-agent@sha256:" + os.environ["ULTRON_AGENT_IMAGE_SHA256"],
     command=("python", "-m", "agent_entrypoint"),
     workspace_root=workspace_root,
 )
