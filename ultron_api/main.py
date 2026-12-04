@@ -24,6 +24,7 @@ from ultron_core.ai_provider import AIProviderError, AIResponse, openai_provider
 from ultron_core.conversation_store import ConversationStore, ConversationStoreError
 from ultron_core.live_voice import LiveVoiceError, OpenAILiveVoiceProvider, live_voice_provider_from_environment
 from ultron_core.live_session_registry import LiveSessionRegistry, LiveSessionRegistryError
+from ultron_core.ice_config import build_ice_server_config
 
 app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
@@ -243,6 +244,14 @@ def configure_live_voice_provider(provider: Any) -> None:
 def configure_live_voice_from_environment() -> None:
     """Configure GPT-Live from server-only ULTRON_OPENAI_* environment settings."""
     configure_live_voice_provider(live_voice_provider_from_environment())
+
+
+@app.get("/v1/voice/ice-servers")
+def voice_ice_servers(owner: dict = Depends(current_owner)):
+    try:
+        return build_ice_server_config(owner["owner_id"])
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=503, detail="Voice network relay configuration is invalid")
 
 
 @app.post("/v1/voice/session")
