@@ -458,3 +458,26 @@ arguments, or workspace files. A dedicated per-container broker transport with
 OS-identity verification is required before credential-enabled container agents
 can be activated. Windows container runtime and named-pipe broker transport remain
 future work.
+
+
+## Container credential identity gate (Phase 17 foundation)
+
+\`ultron_core.container_credential_gate.ContainerCredentialGate\` adds a fail-closed
+host-side authorization gate for a future container-specific credential transport.
+It binds one credential lookup to a fixed registered agent ID, expected container ID,
+and expected Linux UID/GID. Before asking the vault to resolve the exact
+credential/agent/purpose grant, it requires a trusted deployment-supplied verifier to
+prove that the peer PID belongs to that container. Missing verifiers, mismatched OS
+identity, failed membership checks, revoked grants, and other vault denials fail
+closed with a generic error.
+
+This is an authorization primitive only. It does not create a socket, discover
+container membership, mount a broker endpoint, or deliver credentials to Docker.
+A production transport must obtain peer credentials from Linux \`SO_PEERCRED\` and
+provide a robust PID-to-container membership verifier tied to the live container
+(cgroup/container runtime state), protect the socket directory, and ensure the
+endpoint is mounted only into that container. Do not implement the verifier as a
+caller-supplied boolean, trust a PID alone, or share one endpoint across agents.
+Until that transport and its host-specific identity checks are implemented and
+tested on the target Linux/Docker runtime, container agents remain unable to access
+vault credentials. The existing PID-ticket Unix broker is not wired into Docker.
