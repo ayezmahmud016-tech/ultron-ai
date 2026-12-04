@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import select
 import socket
 import stat
 import struct
@@ -13,6 +14,13 @@ from .container_credential_gate import ContainerCredentialGate
 
 _CONTAINER_ID = re.compile(r"^[0-9a-f]{64}$")
 SOCKET_IN_CONTAINER = "/tmp/ultron-credentials.sock"
+
+
+def _pidfd_alive(pidfd: int) -> bool:
+    """Return false once the exact process referenced by pidfd has exited."""
+    poller = select.poll()
+    poller.register(pidfd, select.POLLIN | select.POLLHUP | select.POLLERR)
+    return not bool(poller.poll(0))
 
 
 class ContainerCredentialBrokerError(RuntimeError):
@@ -66,8 +74,8 @@ class ContainerUnixCredentialBroker:
         self._stop = threading.Event()
 
     def start(self) -> None:
-        if not hasattr(socket, "SO_PEERCRED"):
-            raise RuntimeError("Linux SO_PEERCRED is required")
+        if not hasattr(socket, "SO_PEERCRED") or not hasattr(os, "pidfd_open"):
+            raise RuntimeError("Linux SO_PEERCRED and pidfd_open support are required")
         if self._thread is not None:
             raise RuntimeError("Broker already started")
         self._path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -89,31 +97,42 @@ class ContainerUnixCredentialBroker:
         try:
             pid, uid, gid = struct.unpack("3i", conn.getsockopt(
                 socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
-            conn.settimeout(2.0)
-            data = bytearray()
-            while len(data) <= 4096:
-                chunk = conn.recv(4097 - len(data))
-                if not chunk:
-                    break
-                data.extend(chunk)
-                if b"\n" in data:
-                    break
-            if len(data) > 4096 or b"\n" not in data:
-                raise ValueError
-            request = json.loads(bytes(data).split(b"\n", 1)[0])
-            credential_id, purpose = request.get("credential_id"), request.get("purpose")
-            if not isinstance(credential_id, str) or not credential_id or not isinstance(purpose, str) or not purpose:
-                raise ValueError
-            container_id = self._container_id_provider()
-            if not isinstance(container_id, str) or not _CONTAINER_ID.fullmatch(container_id):
-                raise ValueError
-            gate = ContainerCredentialGate(
-                self._vault, agent_id=self._agent_id, container_id=container_id,
-                expected_uid=self._uid, expected_gid=self._gid,
-                peer_belongs_to_container=self._membership)
-            secret = gate.resolve(peer_pid=pid, peer_uid=uid, peer_gid=gid,
-                                  credential_id=credential_id, purpose=purpose)
-            response = {"ok": True, "secret": secret}
+            # pidfd pins the process identity and prevents PID-reuse confusion.
+            pidfd = os.pidfd_open(pid, 0)
+            try:
+                if not _pidfd_alive(pidfd):
+                    raise ValueError
+                conn.settimeout(2.0)
+                data = bytearray()
+                while len(data) <= 4096:
+                    chunk = conn.recv(4097 - len(data))
+                    if not chunk:
+                        break
+                    data.extend(chunk)
+                    if b"\n" in data:
+                        break
+                if len(data) > 4096 or b"\n" not in data:
+                    raise ValueError
+                request = json.loads(bytes(data).split(b"\n", 1)[0])
+                credential_id, purpose = request.get("credential_id"), request.get("purpose")
+                if not isinstance(credential_id, str) or not credential_id or not isinstance(purpose, str) or not purpose:
+                    raise ValueError
+                container_id = self._container_id_provider()
+                if not isinstance(container_id, str) or not _CONTAINER_ID.fullmatch(container_id):
+                    raise ValueError
+                gate = ContainerCredentialGate(
+                    self._vault, agent_id=self._agent_id, container_id=container_id,
+                    expected_uid=self._uid, expected_gid=self._gid,
+                    peer_belongs_to_container=self._membership)
+                secret = gate.resolve(peer_pid=pid, peer_uid=uid, peer_gid=gid,
+                                      credential_id=credential_id, purpose=purpose)
+                if not _pidfd_alive(pidfd):
+                    raise ValueError
+                if len(secret.encode("utf-8")) > 60_000:
+                    raise ValueError
+                response = {"ok": True, "secret": secret}
+            finally:
+                os.close(pidfd)
         except Exception:
             response = {"ok": False, "error": "credential_request_denied"}
         try:
