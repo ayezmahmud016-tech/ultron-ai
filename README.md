@@ -623,3 +623,10 @@ SQLite secure-delete and WAL truncation are attempted on deletion, but encrypted
 database backups and filesystem snapshots have their own retention lifecycle. Losing
 the conversation key makes stored messages unrecoverable. Keep this key separate
 from the vault key, restrict database permissions, and never commit either key.
+
+
+The provider sets the Responses API \`store=False\` to avoid storing response objects
+for later retrieval. This is not a promise of zero data retention: the provider's
+applicable API data controls, abuse-monitoring retention, and organization settings
+still govern processing. Review the provider's current data controls before sending
+sensitive business or personal information.
