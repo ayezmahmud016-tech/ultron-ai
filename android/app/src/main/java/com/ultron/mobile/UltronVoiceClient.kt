@@ -78,11 +78,18 @@ class UltronVoiceClient(
             factory = PeerConnectionFactory.builder().createPeerConnectionFactory()
         }
         val gatheringComplete = CompletableDeferred<Unit>()
-        val configuration = PeerConnection.RTCConfiguration(
-            listOf(
-                PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer()
-            )
-        )
+        val serverConfig = withContext(Dispatchers.IO) {
+            api.getIceServers(baseUrl, accessToken)
+        }
+        val iceServers = serverConfig.map { server ->
+            val builder = PeerConnection.IceServer.builder(server.urls)
+            if (server.username != null && server.credential != null) {
+                builder.setUsername(server.username)
+                builder.setPassword(server.credential)
+            }
+            builder.createIceServer()
+        }
+        val configuration = PeerConnection.RTCConfiguration(iceServers)
         val observer = object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
@@ -122,7 +129,7 @@ class UltronVoiceClient(
         val offer = createOffer(connection)
         setLocalDescription(connection, offer)
         onStatus("Preparing secure voice session…")
-        withTimeout(25_000) { gatheringComplete.await() }
+        withTimeout(35_000) { gatheringComplete.await() }
         val localSdp = connection.localDescription?.description
             ?: error("WebRTC did not produce a local SDP offer")
         val answer = withContext(Dispatchers.IO) {
