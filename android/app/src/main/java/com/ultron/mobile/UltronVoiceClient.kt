@@ -50,7 +50,7 @@ class UltronVoiceClient(
             try {
                 startInternal(baseUrl, accessToken)
             } catch (error: Exception) {
-                onStatus("Voice connection failed: \${error.message ?: "unknown error"}")
+                onStatus("Voice connection failed: ${error.message ?: "unknown error"}")
                 releasePeer()
             }
         }
@@ -73,11 +73,11 @@ class UltronVoiceClient(
         val observer = object : PeerConnection.Observer {
             override fun onSignalingChange(state: PeerConnection.SignalingState) {}
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
-                onStatus("Voice connection: \${state.name.lowercase()}")
+                onStatus("Voice connection: ${state.name.lowercase()}")
             }
             override fun onStandardizedIceConnectionChange(state: PeerConnection.IceConnectionState) {}
             override fun onConnectionChange(state: PeerConnection.PeerConnectionState) {
-                onStatus("Voice connection: \${state.name.lowercase()}")
+                onStatus("Voice connection: ${state.name.lowercase()}")
             }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {
@@ -119,7 +119,7 @@ class UltronVoiceClient(
         activeBaseUrl = baseUrl
         activeAccessToken = accessToken
         setRemoteDescription(connection, SessionDescription(SessionDescription.Type.ANSWER, answer.sdpAnswer))
-        onStatus("ULTRON voice connected · \${answer.model} · \${answer.voice}")
+        onStatus("ULTRON voice connected · ${answer.model} · ${answer.voice}")
     }
 
     private suspend fun createOffer(connection: PeerConnection): SessionDescription =
