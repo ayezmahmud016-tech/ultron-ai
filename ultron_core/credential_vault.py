@@ -71,6 +71,8 @@ class CredentialVault:
         with self._db() as db:
             db.execute("INSERT INTO credentials VALUES(?,?,?,?,NULL)",
                        (credential_id, name, ciphertext, now))
+            db.execute("INSERT INTO vault_audit(event_type,timestamp,credential_id) VALUES(?,?,?)",
+                       ("credential_stored", now, credential_id))
         return {"credential_id": credential_id, "name": name, "created_at": now}
 
     def list_credentials(self) -> list[dict]:
@@ -93,6 +95,8 @@ class CredentialVault:
             try:
                 db.execute("INSERT INTO credential_grants VALUES(?,?,?,?,?,?,NULL)",
                            (grant_id, credential_id, agent_id, purpose, expires_at, now))
+                db.execute("""INSERT INTO vault_audit(event_type,timestamp,credential_id,agent_id,purpose,grant_id)
+                    VALUES(?,?,?,?,?,?)""", ("credential_granted", now, credential_id, agent_id, purpose, grant_id))
             except sqlite3.IntegrityError as exc:
                 raise VaultError("Equivalent credential grant already exists") from exc
         return {"grant_id": grant_id, "credential_id": credential_id,
@@ -108,6 +112,9 @@ class CredentialVault:
         with self._db() as db:
             cur = db.execute("UPDATE credential_grants SET revoked_at=? WHERE grant_id=? AND revoked_at IS NULL",
                              (int(time.time()), grant_id))
+            if cur.rowcount:
+                db.execute("INSERT INTO vault_audit(event_type,timestamp,grant_id) VALUES(?,?,?)",
+                           ("credential_grant_revoked", int(time.time()), grant_id))
             return cur.rowcount == 1
 
     def revoke_credential(self, credential_id: str) -> bool:
@@ -118,7 +125,18 @@ class CredentialVault:
             if cur.rowcount:
                 db.execute("UPDATE credential_grants SET revoked_at=? WHERE credential_id=? AND revoked_at IS NULL",
                            (now, credential_id))
+                db.execute("INSERT INTO vault_audit(event_type,timestamp,credential_id) VALUES(?,?,?)",
+                           ("credential_revoked", now, credential_id))
             return cur.rowcount == 1
+
+    def list_audit_events(self, limit: int = 100) -> list[dict]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._db() as db:
+            rows = db.execute("""SELECT event_id,event_type,timestamp,credential_id,
+                agent_id,purpose,grant_id FROM vault_audit ORDER BY event_id DESC LIMIT ?""",
+                (limit,)).fetchall()
+        return [dict(row) for row in rows]
 
     def resolve_for_agent(self, credential_id: str, agent_id: str, purpose: str,
                           *, now_epoch: int | None = None) -> str:
@@ -134,7 +152,13 @@ class CredentialVault:
                 AND (g.expires_at IS NULL OR g.expires_at>?) LIMIT 1""",
                 (credential_id, agent_id, purpose, now)).fetchone()
         if row is None:
+            with self._db() as db:
+                db.execute("""INSERT INTO vault_audit(event_type,timestamp,credential_id,agent_id,purpose)
+                    VALUES(?,?,?,?,?)""", ("credential_access_denied", now, credential_id, agent_id, purpose))
             raise PermissionError("No active grant for this agent, credential and purpose")
+        with self._db() as db:
+            db.execute("""INSERT INTO vault_audit(event_type,timestamp,credential_id,agent_id,purpose)
+                VALUES(?,?,?,?,?)""", ("credential_access_allowed", now, credential_id, agent_id, purpose))
         try:
             return self._fernet.decrypt(row["ciphertext"]).decode("utf-8")
         except (InvalidToken, UnicodeDecodeError) as exc:
