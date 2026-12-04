@@ -314,3 +314,19 @@ implementation is a hard-timeout/process-separation primitive, not a claim of ho
 code containment. The in-process `run_with_context` credential integration remains
 for trusted adapters only; use the process wrapper only for adapters that do not need
 that context until brokered IPC is implemented.
+
+
+## Verified adapter catalog (Phase 12 foundation)
+
+`ultron_core.verified_adapters.VerifiedAdapterCatalog` adds a deployment-controlled
+allowlist that pins each adapter factory path to the SHA-256 digest of its Python
+module source. It verifies that the module resolves inside configured trusted roots
+and rejects unknown adapter keys, missing modules, source outside those roots, and
+hash mismatches before constructing a process-isolated adapter.
+
+The manifest is supplied by trusted deployment code, not by task payloads or API
+clients. This check covers the adapter's primary module file only; it does not hash
+all imported dependencies or eliminate a time-of-check/time-of-use race if deployment
+files remain writable. Use immutable, read-only deployment images and pin dependency
+artifacts as well. This is integrity verification, not a complete sandbox or supply
+chain attestation.
