@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
                 passwordField.text.clear()
                 showStatus("Signed in. Tap Start voice when ready.")
             } catch (error: Exception) {
-                showStatus("Sign-in failed: \${error.message ?: "server unavailable"}")
+                showStatus("Sign-in failed: ${error.message ?: "server unavailable"}")
             }
         }
     }
