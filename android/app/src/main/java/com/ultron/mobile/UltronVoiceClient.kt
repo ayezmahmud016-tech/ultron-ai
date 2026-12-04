@@ -179,7 +179,7 @@ class UltronVoiceClient(
         }
     }
 
-    fun stop() {
+    fun stop(onComplete: (() -> Unit)? = null) {
         if (!stopping.compareAndSet(false, true)) return
         scope.launch {
             val sessionId = activeSessionId
@@ -200,6 +200,7 @@ class UltronVoiceClient(
             activeBaseUrl = null
             activeAccessToken = null
             stopping.set(false)
+            onComplete?.invoke()
         }
     }
 
