@@ -241,6 +241,7 @@ def create_voice_session(body: VoiceSessionBody, owner: dict = Depends(current_o
         "sdp_answer": session.sdp_answer,
         "model": session.model,
         "voice": session.voice,
+        "ai_generated_voice": True,
     }
 
 
