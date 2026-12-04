@@ -53,6 +53,8 @@ class LiveVoiceProviderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             OpenAILiveVoiceProvider(client=FakeClient(FakeLive()), voice="ultron")
         with self.assertRaises(ValueError):
+            OpenAILiveVoiceProvider(client=FakeClient(FakeLive()), voice="onyx")
+        with self.assertRaises(ValueError):
             OpenAILiveVoiceProvider(client=FakeClient(FakeLive()), model="unknown-model")
 
     def test_invalid_offer_and_owner_are_rejected(self):
