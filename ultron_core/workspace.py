@@ -55,14 +55,20 @@ class WorkspaceManager:
         base = self._agent_root(agent_id)
         rel = self._relative_path(relative_path)
         target = base.joinpath(*rel.parts)
-        parent = target.parent
-        if create_parents:
-            parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        current = base
+        parent = base
         for part in rel.parts[:-1]:
-            current = current / part
-            if current.is_symlink():
+            parent = parent / part
+            if parent.is_symlink():
                 raise WorkspaceError("Symbolic links are not permitted in workspaces")
+            if not parent.exists():
+                if not create_parents:
+                    break
+                try:
+                    parent.mkdir(mode=0o700)
+                except FileExistsError:
+                    pass
+                if parent.is_symlink() or not parent.is_dir():
+                    raise WorkspaceError("Workspace parent is not a safe directory")
         if target.is_symlink():
             raise WorkspaceError("Symbolic links are not permitted in workspaces")
         resolved_parent = parent.resolve()
