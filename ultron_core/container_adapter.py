@@ -36,6 +36,10 @@ class DockerAgentAdapter:
         self._workspace_path = resolved
         self._supervisor = supervisor
 
+    @property
+    def bound_agent_id(self) -> str:
+        return self._agent_id
+
     def run(self, payload: Mapping[str, Any]) -> Mapping[str, Any]:
         if not isinstance(payload, Mapping):
             raise TypeError("Agent payload must be a mapping")
