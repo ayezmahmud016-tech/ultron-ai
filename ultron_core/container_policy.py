@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import stat
 
 
 @dataclass(frozen=True)
@@ -30,7 +31,8 @@ class ContainerLimits:
 def docker_agent_args(*, image: str, workspace_path: str | Path,
                       limits: ContainerLimits = ContainerLimits(),
                       network_enabled: bool = False,
-                      extra_read_only_mounts: tuple[str | Path, ...] = ()) -> list[str]:
+                      extra_read_only_mounts: tuple[str | Path, ...] = (),
+                      credential_socket_path: str | Path | None = None) -> list[str]:
     """Return Docker CLI arguments; caller supplies command/image and runs Docker.
 
     The agent gets one dedicated writable workspace. Root filesystem and all
@@ -69,6 +71,14 @@ def docker_agent_args(*, image: str, workspace_path: str | Path,
         if any(ch in source_text for ch in (":", ",", "\\n", "\\r")):
             raise ValueError("Read-only mount path contains unsupported characters")
         args.append(f"--mount=type=bind,src={source_text},dst=/readonly/{source.name},readonly")
+    if credential_socket_path is not None:
+        socket_path = Path(credential_socket_path).resolve(strict=True)
+        if not stat.S_ISSOCK(socket_path.stat().st_mode):
+            raise ValueError("Credential broker mount must be a Unix socket")
+        socket_text = str(socket_path)
+        if any(ch in socket_text for ch in (":", ",", "\\n", "\\r")):
+            raise ValueError("Credential socket path contains unsupported Docker mount characters")
+        args.append(f"--mount=type=bind,src={socket_text},dst=/run/ultron/credentials.sock")
     args.append("--network=bridge" if network_enabled else "--network=none")
     args.append(image)
     return args
