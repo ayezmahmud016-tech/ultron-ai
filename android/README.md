@@ -57,3 +57,24 @@ quickly; the app rotates the refresh token before each new voice session.
 All API connections from the Android app require HTTPS. Use a trusted TLS endpoint
 for development as well as production. Keep server keys in the
 server's secret manager, never in Android resources, assets, Gradle files, or APKs.
+
+
+## User-started microphone foreground service (Phase 25)
+
+The voice connection now runs in a non-exported Android foreground service after
+the owner taps **Start voice** and grants the microphone permission. Android shows
+an ongoing notification with a Stop action. The service refreshes the owner token
+using the server's rotating refresh-token endpoint, keeps the refreshed tokens in
+Android Keystore-backed encrypted storage, and owns the WebRTC session even if
+the activity is closed. The owner can stop the microphone session from the
+notification or the app.
+
+The service declares Android's microphone foreground-service type and required
+permissions. Android still controls when a microphone service may start; ULTRON
+does not bypass lock-screen, background-start, or permission restrictions.
+
+This is **not an always-listening wake-word system**. It captures audio only after
+the owner explicitly starts the foreground voice session. A future local wake-word
+engine must be separately designed, tested for battery/privacy, and activated
+through explicit OS permissions and a visible user control. Smart Wake & Show is
+not implemented yet.
