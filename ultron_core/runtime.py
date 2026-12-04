@@ -34,6 +34,7 @@ class WorkerSupervisor:
         self._lock = Lock()
         self._thread: Thread | None = None
         self._futures: dict[Future, str] = {}
+        self._submitted_task_ids: set[str] = set()
         self._started_at: float | None = None
         self._submitted = 0
         self._completed = 0
@@ -85,7 +86,16 @@ class WorkerSupervisor:
                     for task_id in ready:
                         if self._stop.is_set():
                             break
-                        future = self._executor.submit(self._dispatch, task_id)
+                        with self._lock:
+                            if task_id in self._submitted_task_ids:
+                                continue
+                            self._submitted_task_ids.add(task_id)
+                        try:
+                            future = self._executor.submit(self._dispatch, task_id)
+                        except Exception:
+                            with self._lock:
+                                self._submitted_task_ids.discard(task_id)
+                            raise
                         with self._lock:
                             self._futures[future] = task_id
                             self._submitted += 1
