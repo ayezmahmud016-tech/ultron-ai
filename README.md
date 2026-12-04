@@ -243,3 +243,23 @@ The owner-authenticated API now supports:
 Grant creation checks that both agents are registered and accepts only `read` and/or `write`. Grants are persisted and restored by the core. The API is an owner control surface; adapters do not receive grant-management authority. Expired grants remain visible for audit but no longer authorize access.
 
 Adapters that need file access may implement `run_with_context(payload, *, workspace)`. After a workspace manager is configured on the core, dispatch supplies a `WorkspaceHandle` bound to that adapter's own agent ID. Existing `run(payload)` adapters remain compatible and receive no workspace object. The handle does not expose the workspace root or another agent's handle.
+
+
+## Encrypted Credential Vault and Permission Broker (Phase 10 foundation)
+
+\`ultron_core.credential_vault.CredentialVault\` stores service credentials using Fernet authenticated encryption. The key is supplied out-of-band through \`ULTRON_VAULT_ENCRYPTION_KEY\`; encrypted values and metadata are stored in a separate SQLite database configured by \`ULTRON_VAULT_DB\` (default \`data/ultron-vault.sqlite3\`). Generate a key locally:
+
+\`\`\`bash
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+\`\`\`
+
+Never commit the key, place it in task payloads, or send it to an agent as configuration. Back it up separately using a deployment secret manager. Losing the key makes existing credentials unrecoverable; key rotation requires a planned re-encryption migration.
+
+Owner-authenticated endpoints:
+- \`POST /v1/credentials\` — encrypt and store a named credential; returns its ID and metadata only.
+- \`GET /v1/credentials\` — list metadata, never secret values.
+- \`DELETE /v1/credentials/{credential_id}\` — revoke the credential and all its grants.
+- \`POST /v1/credential-grants\` — grant one registered agent access to one credential for one exact purpose, optionally expiring.
+- \`GET /v1/credential-grants\` and \`DELETE /v1/credential-grants/{grant_id}\` — inspect and revoke grants.
+
+Trusted adapter code may call \`resolve_for_agent(credential_id, agent_id, purpose)\`. Access is denied unless the exact agent, credential and purpose have an active grant. No HTTP endpoint reveals decrypted values. This is a broker primitive: adapters must be explicitly wired to it by trusted deployment code; the generic worker does not inject credentials automatically. Use HTTPS, request-body redaction, restricted database permissions, encrypted backups, and a production secret manager before remote use. Do not send credentials through chat or commit them to Git.
