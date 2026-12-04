@@ -36,7 +36,18 @@ class UltronVoiceForegroundService : Service() {
     private var voice: UltronVoiceClient? = null
     private var connecting = false
     private var stopRequested = false
+    private var reconnectAttempts = 0
+    private var reconnectScheduled = false
+    private var sessionEstablished = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val reconnectRunnable = Runnable {
+        reconnectScheduled = false
+        val oldClient = voice
+        if (oldClient == null) startVoice() else {
+            voice = null
+            oldClient.stop { if (!stopRequested) startVoice() }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -54,7 +65,9 @@ class UltronVoiceForegroundService : Service() {
     }
 
     private fun startVoice() {
-        if (connecting || voice != null) return
+        if (connecting || voice != null || stopRequested) return
+        mainHandler.removeCallbacks(reconnectRunnable)
+        reconnectScheduled = false
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
             PackageManager.PERMISSION_GRANTED) {
             stopSelf()
@@ -85,11 +98,14 @@ class UltronVoiceForegroundService : Service() {
                 }
                 voice = client
                 client.start(baseUrl, refreshed.accessToken)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 connecting = false
-                updateNotification("Sign in again or check the server connection")
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                val message = error.message.orEmpty()
+                if (message.contains("(401)") || message.contains("(403)") || message.contains("Owner sign-in is required")) {
+                    updateNotification("Sign in again to restore ULTRON voice")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                } else scheduleReconnect("Server connection interrupted")
             }
         }
     }
@@ -100,19 +116,46 @@ class UltronVoiceForegroundService : Service() {
             when {
                 message.startsWith("ULTRON voice connected") -> {
                     connecting = false
+                    sessionEstablished = true
+                    reconnectAttempts = 0
+                    mainHandler.removeCallbacks(reconnectRunnable)
+                    reconnectScheduled = false
                     if (stopRequested) stopVoice()
                 }
-                message.startsWith("Voice connection failed") -> {
+                message.startsWith("Voice connection: connected") || message.startsWith("Voice connection: completed") -> {
+                    sessionEstablished = true
+                    reconnectAttempts = 0
+                    mainHandler.removeCallbacks(reconnectRunnable)
+                    reconnectScheduled = false
+                }
+                message.startsWith("Voice connection: disconnected") || message.startsWith("Voice connection: failed") || message.startsWith("Voice connection failed") -> {
                     connecting = false
-                    voice = null
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    if (!stopRequested) scheduleReconnect("Voice network interrupted")
                 }
             }
         }
     }
 
+    private fun scheduleReconnect(reason: String) {
+        if (stopRequested || reconnectScheduled) return
+        if (reconnectAttempts >= 8) {
+            updateNotification("Voice reconnect paused. Open ULTRON and tap Start voice.")
+            voice?.stop()
+            voice = null
+            sessionEstablished = false
+            return
+        }
+        reconnectAttempts += 1
+        val delaySeconds = minOf(30L, 1L shl (reconnectAttempts - 1))
+        reconnectScheduled = true
+        updateNotification("$reason · retry $reconnectAttempts/8 in $delaySeconds s")
+        mainHandler.postDelayed(reconnectRunnable, delaySeconds * 1000L)
+    }
+
     private fun requestStop() {
+        stopRequested = true
+        mainHandler.removeCallbacks(reconnectRunnable)
+        reconnectScheduled = false
         if (connecting) {
             stopRequested = true
             updateNotification("Stopping after connection setup completes…")
@@ -122,6 +165,9 @@ class UltronVoiceForegroundService : Service() {
     }
 
     private fun stopVoice() {
+        mainHandler.removeCallbacks(reconnectRunnable)
+        reconnectScheduled = false
+        sessionEstablished = false
         val client = voice
         if (client == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -196,6 +242,7 @@ class UltronVoiceForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(reconnectRunnable)
         voice?.stop()
         voice = null
         serviceScope.cancel()
