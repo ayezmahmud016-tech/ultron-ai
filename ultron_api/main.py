@@ -192,7 +192,7 @@ def list_workspace_grants(owner: dict = Depends(current_owner)):
 @app.post("/v1/workspace-grants", status_code=status.HTTP_201_CREATED)
 def create_workspace_grant(body: WorkspaceGrantBody, owner: dict = Depends(current_owner)):
     core = core_service()
-    agents = {agent["agent_id"] for agent in core.list_agents()}
+    agents = {agent["agent_id"]: agent for agent in core.list_agents()}
     if body.source_agent_id not in agents or body.target_agent_id not in agents:
         raise HTTPException(status_code=404, detail="Source or target agent not found")
     operations = frozenset(body.operations)
@@ -203,7 +203,7 @@ def create_workspace_grant(body: WorkspaceGrantBody, owner: dict = Depends(curre
     grant = WorkspaceGrant(
         grant_id=str(uuid4()),
         source_agent_id=body.source_agent_id,
-        target_workspace_id=f"agent:{body.target_agent_id}",
+        target_workspace_id=agents[body.target_agent_id]["workspace_id"],
         operations=operations,
         expires_at_epoch=body.expires_at_epoch,
     )
