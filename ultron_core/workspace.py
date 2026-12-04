@@ -72,7 +72,7 @@ class WorkspaceManager:
 
     def read_text(self, agent_id: str, relative_path: str) -> str:
         target = self._target(agent_id, relative_path, create_parents=False)
-        self._authorize(agent_id, agent_id, "read")
+        self._authorize(agent_id, f"agent:{agent_id}", "read")
         if not target.is_file():
             raise FileNotFoundError(relative_path)
         if target.stat().st_size > self._max_file_bytes:
@@ -86,7 +86,7 @@ class WorkspaceManager:
         if len(encoded) > self._max_file_bytes:
             raise WorkspaceError("Workspace file exceeds configured size limit")
         target = self._target(agent_id, relative_path, create_parents=True)
-        self._authorize(agent_id, agent_id, "write")
+        self._authorize(agent_id, f"agent:{agent_id}", "write")
         fd, temp_name = tempfile.mkstemp(prefix=".ultron-", dir=target.parent)
         temp_path = Path(temp_name)
         try:
