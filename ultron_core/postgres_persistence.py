@@ -70,7 +70,10 @@ class PostgresStore:
             raise PostgresConfigurationError("Install the pinned psycopg[binary] dependency")
         self.owner_id = owner_id
         self.connect_timeout = connect_timeout
-        self._initialize_owner()
+        try:
+            self._initialize_owner()
+        except psycopg.Error as exc:
+            raise PostgresConfigurationError("PostgreSQL backend connection or schema check failed") from exc
 
     def _connect(self):
         return psycopg.connect(
@@ -366,12 +369,12 @@ class PostgresStore:
             return [{**row, "metadata": dict(row["metadata"])} for row in rows]
 
 
-def store_from_environment():
+def store_from_environment(owner_id: str | None = None):
     """Build the configured store; SQLite remains the safe default until cutover."""
     database_url = os.environ.get("ULTRON_DATABASE_URL")
     if not database_url:
         return None
-    owner_id = os.environ.get("ULTRON_OWNER_ID")
-    if not owner_id:
-        raise PostgresConfigurationError("ULTRON_OWNER_ID is required with ULTRON_DATABASE_URL")
-    return PostgresStore(database_url, owner_id)
+    selected_owner_id = os.environ.get("ULTRON_OWNER_ID") or owner_id
+    if not selected_owner_id:
+        raise PostgresConfigurationError("A stable owner ID is required with ULTRON_DATABASE_URL")
+    return PostgresStore(database_url, selected_owner_id)
