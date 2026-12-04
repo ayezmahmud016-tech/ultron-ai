@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from ultron_core.auth import AuthenticationError, OwnerAuthService
 from ultron_core import Action, ApprovalTokenSigner, SupremeAgentCore
 from ultron_core.persistence import SQLiteStore
+from ultron_core.postgres_persistence import PostgresConfigurationError, store_from_environment
 from ultron_core.policy import PolicyError
 from ultron_core.models import WorkspaceGrant
 from ultron_core.runtime import WorkerSupervisor
@@ -66,7 +67,12 @@ def auth_service() -> OwnerAuthService:
 def core_service() -> SupremeAgentCore:
     global _core
     if _core is None:
-        store = SQLiteStore(os.environ.get("ULTRON_CORE_DB", "data/ultron-core.sqlite3"))
+        try:
+            store = store_from_environment()
+        except (PostgresConfigurationError, OSError):
+            raise HTTPException(status_code=503, detail="PostgreSQL persistence configuration is invalid")
+        if store is None:
+            store = SQLiteStore(os.environ.get("ULTRON_CORE_DB", "data/ultron-core.sqlite3"))
         _core = SupremeAgentCore(store=store)
         if _vault is not None:
             _core.configure_credential_vault(_vault)
