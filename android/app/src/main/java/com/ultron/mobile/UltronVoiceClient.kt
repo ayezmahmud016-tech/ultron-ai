@@ -50,8 +50,21 @@ class UltronVoiceClient(
             try {
                 startInternal(baseUrl, accessToken)
             } catch (error: Exception) {
-                onStatus("Voice connection failed: ${error.message ?: "unknown error"}")
                 releasePeer()
+                val sessionId = activeSessionId
+                val baseUrl = activeBaseUrl
+                val token = activeAccessToken
+                if (sessionId != null && baseUrl != null && token != null) {
+                    try {
+                        withContext(Dispatchers.IO) { api.endVoiceSession(baseUrl, token, sessionId) }
+                    } catch (_: Exception) {
+                        // The local peer is closed; server-side cleanup can be retried.
+                    }
+                }
+                activeSessionId = null
+                activeBaseUrl = null
+                activeAccessToken = null
+                onStatus("Voice connection failed: ${error.message ?: "unknown error"}")
             }
         }
     }
