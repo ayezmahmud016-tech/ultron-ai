@@ -54,6 +54,21 @@ class ContainerAgentIntegrationTests(unittest.TestCase):
             self.assertTrue(result["success"])
             self.assertEqual(result["output"]["container_agent"], "agent-alpha")
 
+
+    def test_factory_rejects_registration_under_different_agent_id(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            adapter = DockerAgentAdapter("agent-alpha", FakeContainerSupervisor(),
+                                         workspace_root=root)
+            core = SupremeAgentCore()
+            factory = AgentFactory(
+                core, trusted_adapters={"container": adapter},
+                adapter_capabilities={"container": frozenset({"research"})})
+            with self.assertRaisesRegex(PermissionError, "different agent identity"):
+                factory.create(AgentBlueprint(
+                    agent_id="agent-bravo", display_name="Bravo",
+                    adapter_key="container", capabilities=frozenset({"research"})))
+
     def test_rejects_workspace_outside_agent_root(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
