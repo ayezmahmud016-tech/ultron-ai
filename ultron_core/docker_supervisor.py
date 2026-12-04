@@ -16,6 +16,7 @@ from typing import Any, Mapping, Sequence
 
 from .container_policy import ContainerLimits, docker_agent_args
 from .container_credential_broker import ContainerUnixCredentialBroker, linux_cgroup_peer_verifier
+from .container_preflight import require_container_credential_host
 
 
 class ContainerExecutionError(RuntimeError):
@@ -29,7 +30,8 @@ class DockerExecutionSupervisor:
                  network_enabled: bool = False,
                  max_payload_bytes: int = 1_000_000,
                  max_result_bytes: int = 1_000_000,
-                 credential_vault: Any | None = None) -> None:
+                 credential_vault: Any | None = None,
+                 credential_preflight_runner: Any | None = None) -> None:
         if "@sha256:" not in image or len(image.rsplit("@sha256:", 1)[-1]) != 64:
             raise ValueError("Container image must be pinned by a SHA-256 digest")
         digest = image.rsplit("@sha256:", 1)[-1]
@@ -52,6 +54,8 @@ class DockerExecutionSupervisor:
         self._max_payload = max_payload_bytes
         self._max_result = max_result_bytes
         self._credential_vault = credential_vault
+        self._credential_preflight_runner = credential_preflight_runner or subprocess.run
+        self._credential_preflight_report = None
 
     def run(self, *, agent_id: str, workspace_path: str | Path,
             payload: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -67,6 +71,12 @@ class DockerExecutionSupervisor:
             raise ContainerExecutionError("Task payload must be JSON serializable") from exc
         if len(payload_bytes) > self._max_payload:
             raise ContainerExecutionError("Task payload exceeded the configured size limit")
+
+        if self._credential_vault is not None and self._credential_preflight_report is None:
+            self._credential_preflight_report = require_container_credential_host(
+                docker_executable=self._docker,
+                runner=self._credential_preflight_runner,
+            )
 
         with tempfile.TemporaryDirectory(prefix="ultron-docker-") as temp_dir:
             cidfile = str(Path(temp_dir) / "container.id")
