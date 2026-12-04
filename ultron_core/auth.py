@@ -84,6 +84,14 @@ class OwnerAuthService:
             db.execute("INSERT INTO owners(owner_id,username,salt,password_hash,created_at) VALUES(?,?,?,?,?)",
                        (secrets.token_urlsafe(18), username, salt, digest, int(time.time())))
 
+    def get_single_owner_id(self) -> str:
+        """Return the configured single owner's stable ID for persistence partitioning."""
+        with self._db() as db:
+            rows = db.execute("SELECT owner_id FROM owners WHERE disabled=0 ORDER BY created_at").fetchall()
+        if len(rows) != 1:
+            raise RuntimeError("ULTRON currently requires exactly one active owner account")
+        return rows[0]["owner_id"]
+
     def _issue_access(self, owner_id: str, username: str, now: int) -> str:
         payload = {"sub": owner_id, "usr": username, "iat": now,
                    "exp": now + self.access_ttl_seconds, "typ": "access"}
