@@ -40,7 +40,7 @@ class OpenAILiveVoiceProvider:
         "alloy", "ash", "ballad", "beacon", "bossa", "brise", "calandria",
         "cedar", "cinder", "compas", "coral", "delta", "destello", "echo",
         "flitz", "gleam", "halo", "harema", "hornero", "juni", "luciernaga",
-        "marin", "meridian", "nira", "noeul", "nuri", "onyx", "pearl",
+        "marin", "meridian", "nira", "noeul", "nuri", "pearl",
         "quartz", "ripple", "sage", "shida", "shimmer", "sillage", "stone",
         "tempo", "verse", "vesper", "willow",
     })
