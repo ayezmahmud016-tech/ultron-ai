@@ -231,6 +231,11 @@ def revoke_credential(credential_id: str, owner: dict = Depends(current_owner)):
     return {"revoked": True, "credential_id": credential_id}
 
 
+@app.get("/v1/credential-audit")
+def credential_audit(owner: dict = Depends(current_owner)):
+    return {"events": credential_vault().list_audit_events()}
+
+
 @app.get("/v1/credential-grants")
 def list_credential_grants(owner: dict = Depends(current_owner)):
     return {"grants": credential_vault().list_grants()}
