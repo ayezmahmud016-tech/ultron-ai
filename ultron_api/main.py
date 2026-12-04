@@ -68,7 +68,7 @@ def core_service() -> SupremeAgentCore:
     global _core
     if _core is None:
         try:
-            store = store_from_environment()
+            store = store_from_environment(owner_id=auth_service().get_single_owner_id())
         except (PostgresConfigurationError, OSError):
             raise HTTPException(status_code=503, detail="PostgreSQL persistence configuration is invalid")
         if store is None:
