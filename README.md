@@ -330,3 +330,22 @@ all imported dependencies or eliminate a time-of-check/time-of-use race if deplo
 files remain writable. Use immutable, read-only deployment images and pin dependency
 artifacts as well. This is integrity verification, not a complete sandbox or supply
 chain attestation.
+
+
+## Per-agent container policy (Phase 13 foundation)
+
+`ultron_core.container_policy.docker_agent_args` builds a restrictive Docker CLI
+argument list for a single agent container. Defaults include a read-only root
+filesystem, all Linux capabilities dropped, no-new-privileges, non-root UID/GID,
+bounded CPU, memory/swap, process count and file descriptors, a small noexec/nosuid
+temporary filesystem, one dedicated writable workspace, and `--network=none`.
+Network access is opt-in. Additional mounts are read-only.
+
+This is policy generation only: ULTRON does not launch or supervise Docker through
+this module yet. Deployment must pin images by digest, use a hardened Docker/ container
+runtime, apply host-level resource and syscall controls (seccomp/AppArmor or SELinux),
+provide a per-agent workspace, enforce wall-clock timeout and cleanup, and keep
+credentials out of environment variables, task payloads, and mounts. The configured
+timeout value is a policy input for the future supervisor; the generated Docker
+arguments do not enforce wall-clock time by themselves. Windows host path handling
+and Docker Desktop behavior require platform-specific validation before production use.
