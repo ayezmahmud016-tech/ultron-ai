@@ -78,3 +78,13 @@ the owner explicitly starts the foreground voice session. A future local wake-wo
 engine must be separately designed, tested for battery/privacy, and activated
 through explicit OS permissions and a visible user control. Smart Wake & Show is
 not implemented yet.
+
+
+## Wake-word policy foundation (Phase 26)
+
+A tested, fail-closed WakeWordGate now defines the owner opt-in, configured
+phrase, confidence threshold, and cooldown checks that must pass before a local
+detector is allowed to request a voice session. It defaults to disabled. This is
+only the policy gate: no wake-word model, background audio listener, or automatic
+wake trigger is wired in yet. The model and device validation steps are tracked
+in docs/ANDROID_WAKE_WORD_PLAN.md.
