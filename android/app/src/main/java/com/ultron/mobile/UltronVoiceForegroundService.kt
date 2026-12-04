@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +36,7 @@ class UltronVoiceForegroundService : Service() {
     private var voice: UltronVoiceClient? = null
     private var connecting = false
     private var stopRequested = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
@@ -70,6 +73,12 @@ class UltronVoiceForegroundService : Service() {
                 val refreshed = withContext(Dispatchers.IO) {
                     api.refresh(baseUrl, savedTokens.refreshToken)
                 }
+                if (stopRequested) {
+                    connecting = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return@launch
+                }
                 tokenStore.save(refreshed)
                 val client = UltronVoiceClient(this@UltronVoiceForegroundService, api) { message ->
                     onVoiceStatus(message)
@@ -86,17 +95,19 @@ class UltronVoiceForegroundService : Service() {
     }
 
     private fun onVoiceStatus(message: String) {
-        updateNotification(message)
-        when {
-            message.startsWith("ULTRON voice connected") -> {
-                connecting = false
-                if (stopRequested) stopVoice()
-            }
-            message.startsWith("Voice connection failed") -> {
-                connecting = false
-                voice = null
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+        mainHandler.post {
+            updateNotification(message)
+            when {
+                message.startsWith("ULTRON voice connected") -> {
+                    connecting = false
+                    if (stopRequested) stopVoice()
+                }
+                message.startsWith("Voice connection failed") -> {
+                    connecting = false
+                    voice = null
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
     }
