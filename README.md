@@ -688,3 +688,30 @@ conversation or signs out, and should also close its local WebRTC peer connectio
 Unexpected network loss can leave a registry entry until manually reconciled; a
 production deployment still needs stale-session reconciliation, distributed rate
 limits, and monitoring of provider-side session usage.
+
+
+## Supabase PostgreSQL foundation (Phase 18)
+
+The Supabase project now has an internal `ultron` schema for durable ULTRON metadata:
+owners, agents, workspaces, tasks, approvals, workspace grants, task results, worker
+leases, approval nonces, credential metadata/grants, encrypted-memory records, and
+audit events.
+
+Security boundary:
+- The `ultron` schema is not exposed to the Supabase Data API.
+- `anon` and `authenticated` have no schema usage or table privileges.
+- Only the trusted backend `service_role` has schema access and explicit table policies.
+- RLS is enabled on every table; Supabase security advisor returned no findings after
+  the backend-only policies were applied.
+- `public.rls_auto_enable()` remains installed as the database's DDL event trigger,
+  but execute privileges were revoked from `public`, `anon`, and `authenticated`.
+- Credential secret values are not stored in this schema. The existing encrypted
+  credential vault remains a separate component; only metadata and grants are modeled.
+- Memory content is represented as ciphertext, not plaintext.
+
+Migrations are in `supabase/migrations/`. The schema is currently empty of owner,
+agent, and task records. This is a database foundation only: the FastAPI service still
+uses its existing SQLite stores until a separately tested PostgreSQL repository adapter
+and migration/cutover are implemented. Do not place a Supabase service-role key in
+GitHub, the Android app, or a browser bundle. Supply it only to the trusted backend
+through a secret manager/environment variable.
