@@ -99,7 +99,6 @@ class DockerExecutionSupervisor:
                             Path(cidfile).read_text(encoding="ascii").strip()
                             if Path(cidfile).is_file() else None
                         ),
-                        peer_belongs_to_container=linux_cgroup_peer_verifier(),
                     )
                     broker.start()
                 args = docker_agent_args(
