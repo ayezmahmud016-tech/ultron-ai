@@ -33,6 +33,7 @@ class WorkspaceCoreIntegrationTests(unittest.TestCase):
     def test_core_policy_enforces_private_workspace_and_scoped_grant(self):
         alpha = WorkspaceHandle(self.manager, "agent-alpha")
         alpha.write_text("private.txt", "alpha data")
+        self.assertEqual(alpha.list_files(), ("private.txt",))
         with self.assertRaises(PolicyError):
             self.manager.read_other("agent-beta", "agent-alpha", "private.txt")
         from ultron_core import WorkspaceGrant
