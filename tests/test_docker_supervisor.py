@@ -4,6 +4,8 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from cryptography.fernet import Fernet
+from ultron_core.credential_vault import CredentialVault
 
 from ultron_core.container_policy import ContainerLimits
 from ultron_core.docker_supervisor import ContainerExecutionError, DockerExecutionSupervisor
@@ -31,11 +33,14 @@ class DockerSupervisorTests(unittest.TestCase):
             if args and args[0] in ("kill", "rm"):
                 sys.exit(0)
             cidfile = pathlib.Path(args[args.index("--cidfile") + 1])
-            cidfile.write_text("abcdef0123456789")
+            cidfile.write_text("a" * 64)
             if "slow-agent" in args:
                 time.sleep(5)
             if "large-agent" in args:
                 sys.stdout.write("x" * 100000)
+                sys.exit(0)
+            if any("credentials.sock" in arg for arg in args):
+                sys.stdout.write(json.dumps({"credential_socket_mounted": True}))
                 sys.exit(0)
             sys.stdout.write(json.dumps({"success": True, "output": {"ok": True}}))
             """), encoding="utf-8")
@@ -53,6 +58,17 @@ class DockerSupervisorTests(unittest.TestCase):
             agent_id="research-agent", workspace_path=self.workspace,
             payload={"query": "safe"})
         self.assertEqual(result, {"success": True, "output": {"ok": True}})
+
+    def test_optional_vault_mounts_per_execution_credential_socket(self):
+        vault = CredentialVault(str(self.root / "vault.sqlite3"), Fernet.generate_key())
+        runner = DockerExecutionSupervisor(
+            image="registry.example/agent@sha256:" + "a" * 64,
+            command=("agent-entrypoint",), workspace_root=self.workspace_root,
+            docker_executable=str(self.docker), credential_vault=vault,
+            limits=ContainerLimits(timeout_seconds=3))
+        result = runner.run(agent_id="research-agent", workspace_path=self.workspace,
+                            payload={"query": "safe"})
+        self.assertEqual(result, {"credential_socket_mounted": True})
 
     def test_rejects_mutable_image_tag(self):
         with self.assertRaises(ValueError):
