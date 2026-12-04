@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,10 @@ class ConversationStoreTests(unittest.TestCase):
         self.assertEqual([item["role"] for item in messages], ["user", "assistant"])
         self.assertEqual(messages[0]["content"], "Hello secret")
         self.assertEqual(messages[1]["content"], "Hello owner")
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file permissions required")
+    def test_database_file_is_private(self):
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
     def test_message_bodies_are_encrypted_at_rest(self):
         self.store.append_message("owner-a", self.conversation, "user", "distinctive private phrase")
