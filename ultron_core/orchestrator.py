@@ -285,8 +285,11 @@ class SupremeAgentCore:
     def create_workspace_manager(self, root: str, *, max_file_bytes: int = 2_000_000):
         """Create a file workspace manager bound to this core's grant policy."""
         from .workspace import WorkspaceManager
-        return WorkspaceManager(root, self.authorize_workspace_access,
-                                max_file_bytes=max_file_bytes)
+        return WorkspaceManager(
+            root, self.authorize_workspace_access,
+            workspace_id=lambda agent_id: self._get_agent(agent_id).workspace_id,
+            max_file_bytes=max_file_bytes,
+        )
 
     def authorize_workspace_access(self, agent_id: str, target_workspace_id: str,
                                    operation: str, now_epoch: int | None = None) -> None:
