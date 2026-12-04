@@ -12,6 +12,8 @@ class ApiContractTests(unittest.TestCase):
         self.assertIn("/v1/agents", paths)
         self.assertIn("/v1/runtime", paths)
         self.assertIn("/v1/skills", paths)
+        self.assertIn("/v1/workspace-grants", paths)
+        self.assertIn("/v1/workspace-grants/{grant_id}", paths)
         self.assertIn("/v1/tasks", paths)
         self.assertIn("/v1/tasks/{task_id}/approval", paths)
         self.assertIn("/v1/tasks/{task_id}/dispatch", paths)
