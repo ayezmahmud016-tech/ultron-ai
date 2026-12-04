@@ -11,7 +11,7 @@ class WorkspaceTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.grants = set()
         def authorize(source, target, operation):
-            if source == target.removeprefix("agent:") or (source, target, operation) in self.grants:
+            if target == f"agent:{source}" or (source, target, operation) in self.grants:
                 return
             raise PolicyError("cross-workspace access denied")
         self.manager = WorkspaceManager(Path(self.temp.name) / "workspaces", authorize)
