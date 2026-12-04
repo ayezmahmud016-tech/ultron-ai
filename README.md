@@ -263,3 +263,5 @@ Owner-authenticated endpoints:
 - \`GET /v1/credential-grants\` and \`DELETE /v1/credential-grants/{grant_id}\` — inspect and revoke grants.
 
 Trusted adapter code may call \`resolve_for_agent(credential_id, agent_id, purpose)\`. Access is denied unless the exact agent, credential and purpose have an active grant. No HTTP endpoint reveals decrypted values. This is a broker primitive: adapters must be explicitly wired to it by trusted deployment code; the generic worker does not inject credentials automatically. Use HTTPS, request-body redaction, restricted database permissions, encrypted backups, and a production secret manager before remote use. Do not send credentials through chat or commit them to Git.
+
+Credential events are recorded in a metadata-only audit trail (store, grant, allowed/denied access, and revocation). The audit never records decrypted values. The owner-only `GET /v1/credential-audit` endpoint exposes this history.
