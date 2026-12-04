@@ -55,6 +55,14 @@ class SupremeAgentCoreTests(unittest.TestCase):
         with self.assertRaises(PolicyError):
             self.core.authorize_workspace_access("research", "ws-finance", "read")
 
+    def test_disabled_agent_cannot_access_workspace(self):
+        self.core.register_agent(AgentRegistration(
+            agent_id="disabled", display_name="Disabled Agent",
+            workspace_id="ws-disabled", capabilities=frozenset({"research"}),
+            adapter=EchoAdapter(), enabled=False))
+        with self.assertRaises(PolicyError):
+            self.core.authorize_workspace_access("disabled", "ws-disabled", "read")
+
     def test_missing_capability_is_rejected(self):
         with self.assertRaises(PolicyError):
             self.core.create_task(owner_request_id="req-4", agent_id="research",
