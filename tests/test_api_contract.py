@@ -6,6 +6,7 @@ class ApiContractTests(unittest.TestCase):
         paths = app.openapi()["paths"]
         self.assertIn("/health", paths)
         self.assertIn("/v1/chat", paths)
+        self.assertIn("/v1/voice/session", paths)
         self.assertIn("/v1/conversations", paths)
         self.assertIn("/v1/conversations/{conversation_id}/messages", paths)
         self.assertIn("/v1/conversations/{conversation_id}", paths)
@@ -28,6 +29,8 @@ class ApiContractTests(unittest.TestCase):
     def test_owner_profile_requires_bearer_auth(self):
         operation = app.openapi()["paths"]["/v1/owner/me"]["get"]
         self.assertTrue(operation.get("security"))
+        voice_operation = app.openapi()["paths"]["/v1/voice/session"]["post"]
+        self.assertTrue(voice_operation.get("security"))
         chat_operation = app.openapi()["paths"]["/v1/chat"]["post"]
         conversations_operation = app.openapi()["paths"]["/v1/conversations"]["get"]
         self.assertTrue(conversations_operation.get("security"))
