@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 from types import SimpleNamespace
 
 from ultron_core.ai_provider import AIProviderError, OpenAIResponsesProvider
@@ -65,7 +66,7 @@ class AIProviderTests(unittest.TestCase):
             provider.generate("x" * 50001)
 
     def test_api_key_is_required_without_injected_client(self):
-        with unittest.mock.patch.dict("os.environ", {}, clear=True):
+        with mock.patch.dict("os.environ", {}, clear=True):
             with self.assertRaises(ValueError):
                 OpenAIResponsesProvider(api_key="", model="test-model")
 
