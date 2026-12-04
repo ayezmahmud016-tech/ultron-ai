@@ -5,6 +5,7 @@ The deployment must register reviewed adapters in its trusted runtime.
 """
 from __future__ import annotations
 import os
+import time
 from uuid import uuid4
 from typing import Any
 from pathlib import Path
@@ -197,7 +198,7 @@ def create_workspace_grant(body: WorkspaceGrantBody, owner: dict = Depends(curre
     operations = frozenset(body.operations)
     if not operations or not operations <= {"read", "write"}:
         raise HTTPException(status_code=422, detail="Operations must contain read and/or write only")
-    if body.expires_at_epoch is not None and body.expires_at_epoch <= int(__import__("time").time()):
+    if body.expires_at_epoch is not None and body.expires_at_epoch <= int(time.time()):
         raise HTTPException(status_code=422, detail="Grant expiry must be in the future")
     grant = WorkspaceGrant(
         grant_id=str(uuid4()),
