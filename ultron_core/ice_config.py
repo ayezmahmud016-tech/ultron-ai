@@ -28,8 +28,10 @@ def build_ice_server_config(owner_id: str, *, environ=None, now: int | None = No
     if not urls or len(urls) > 8:
         raise ValueError("TURN URL configuration is invalid")
     for url in urls:
-        parsed = urlsplit(url)
-        if parsed.scheme not in {"turn", "turns"} or not parsed.hostname:
+        scheme, separator, remainder = url.partition(":")
+        authority = remainder.lstrip("/").split("?", 1)[0] if separator else ""
+        parsed = urlsplit("https://" + authority)
+        if scheme not in {"turn", "turns"} or not parsed.hostname:
             raise ValueError("TURN URLs must use turn: or turns:")
     ttl = int(env.get("ULTRON_TURN_CREDENTIAL_TTL_SECONDS", "600"))
     if not 60 <= ttl <= 3600:
