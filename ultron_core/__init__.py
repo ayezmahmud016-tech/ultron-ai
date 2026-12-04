@@ -13,6 +13,7 @@ from .docker_supervisor import ContainerExecutionError, DockerExecutionSuperviso
 from .container_adapter import DockerAgentAdapter
 from .container_credential_gate import ContainerCredentialDenied, ContainerCredentialGate
 from .container_credential_broker import ContainerCredentialBrokerError, ContainerCredentialClient, ContainerUnixCredentialBroker, linux_cgroup_peer_verifier
+from .container_preflight import ContainerPreflightError, ContainerPreflightReport, inspect_container_credential_host, require_container_credential_host
 
 __all__ = [
     "Action", "AgentRegistration", "Approval", "Task", "TaskResult",
@@ -20,5 +21,5 @@ __all__ = [
     "ApprovalClaims", "ApprovalTokenError", "ApprovalTokenSigner",
     "AgentBlueprint", "AgentFactory", "WorkerSupervisor", "build_supervisor",
     "WorkspaceError", "WorkspaceHandle", "WorkspaceManager",
-    "SkillEntry", "SkillRegistry", "SkillRegistryError", "CredentialVault", "VaultError", "AgentCredentialAccess", "AgentExecutionContext", "CredentialBrokerError", "UnixCredentialBroker", "ContainerExecutionError", "DockerExecutionSupervisor", "DockerAgentAdapter", "ContainerCredentialDenied", "ContainerCredentialGate", "ContainerCredentialBrokerError", "ContainerCredentialClient", "ContainerUnixCredentialBroker", "linux_cgroup_peer_verifier",
+    "SkillEntry", "SkillRegistry", "SkillRegistryError", "CredentialVault", "VaultError", "AgentCredentialAccess", "AgentExecutionContext", "CredentialBrokerError", "UnixCredentialBroker", "ContainerExecutionError", "DockerExecutionSupervisor", "DockerAgentAdapter", "ContainerCredentialDenied", "ContainerCredentialGate", "ContainerCredentialBrokerError", "ContainerCredentialClient", "ContainerUnixCredentialBroker", "linux_cgroup_peer_verifier", "ContainerPreflightError", "ContainerPreflightReport", "inspect_container_credential_host", "require_container_credential_host",
 ]
