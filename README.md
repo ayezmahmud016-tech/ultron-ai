@@ -715,3 +715,52 @@ uses its existing SQLite stores until a separately tested PostgreSQL repository 
 and migration/cutover are implemented. Do not place a Supabase service-role key in
 GitHub, the Android app, or a browser bundle. Supply it only to the trusted backend
 through a secret manager/environment variable.
+
+
+## PostgreSQL persistence adapter (Phase 19)
+
+The API can now opt into the private Supabase PostgreSQL schema for Supreme Agent Core
+metadata. When `ULTRON_DATABASE_URL` is absent, the existing SQLite store remains the
+default. When it is present, the API selects `PostgresStore` and derives the owner
+partition from the single active owner in the existing local auth database (or uses an
+explicit `ULTRON_OWNER_ID` override).
+
+The adapter covers agent/workspace registration, tasks, approvals, task results,
+workspace grants, one-time approval nonce hashes, task leases, audit events, pending
+recovery queries, and queue health. Approval nonces are SHA-256 hashed before storage.
+All queries are owner-scoped; the schema is private and RLS remains enabled.
+
+### Backend database role setup
+
+A non-login privilege group `ultron_backend` has been created and granted only the
+required `ultron` schema/table/sequence privileges. Its RLS policies are scoped to
+`service_role` and `ultron_backend`. Do not connect the application as the database
+superuser or use a Supabase API key as a PostgreSQL password.
+
+Before enabling PostgreSQL in a deployed backend, create a dedicated login role as a
+member of `ultron_backend` using a strong password generated and stored outside GitHub.
+For example, run this in the Supabase SQL Editor after replacing the placeholder with a
+new unique secret, then store that same secret only in the backend's secret manager:
+
+```sql
+create role ultron_app login in role ultron_backend password 'REPLACE_WITH_A_NEW_RANDOM_SECRET';
+```
+
+Use the project's direct PostgreSQL connection for a persistent backend where IPv6 is
+available, or the Supavisor session pooler for an IPv4-only persistent backend. Require
+TLS. The connection URL belongs only in the backend's `ULTRON_DATABASE_URL` secret.
+Supabase documents direct connections for persistent servers and session pooling for
+persistent IPv4-only clients.
+
+### Safe activation and current limits
+
+- The adapter is opt-in and has not been activated in a deployed API; no database
+  password or connection URL has been supplied to the repository.
+- Existing SQLite auth, credential vault, conversation store, live-session registry,
+  and any other SQLite components are not migrated by this adapter.
+- The API currently supports one active owner identity; multi-owner isolation requires
+  a separate request-scoped core/runtime design before enabling multiple accounts.
+- Running-task crash recovery remains conservative: interrupted external actions are
+  not replayed automatically.
+- A real PostgreSQL integration test requires a dedicated login URL supplied through
+  `ULTRON_TEST_DATABASE_URL`; configuration tests run without database credentials.
