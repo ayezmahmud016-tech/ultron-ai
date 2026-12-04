@@ -22,6 +22,7 @@ from ultron_core.skill_registry import SkillRegistry, SkillRegistryError
 from ultron_core.credential_vault import CredentialVault, VaultError
 from ultron_core.ai_provider import AIProviderError, AIResponse, openai_provider_from_environment
 from ultron_core.conversation_store import ConversationStore, ConversationStoreError
+from ultron_core.live_voice import LiveVoiceError, OpenAILiveVoiceProvider, live_voice_provider_from_environment
 
 app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
@@ -31,6 +32,7 @@ _worker_supervisor: WorkerSupervisor | None = None
 _vault: CredentialVault | None = None
 _ai_provider: Any | None = None
 _conversation_store: ConversationStore | None = None
+_live_voice_provider: Any | None = None
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -104,6 +106,10 @@ def approval_signer() -> ApprovalTokenSigner:
             raise HTTPException(status_code=503, detail="Owner approval signing is not configured")
         _signer = ApprovalTokenSigner(secret)
     return _signer
+
+
+class VoiceSessionBody(BaseModel):
+    sdp_offer: str = Field(min_length=1, max_length=100000)
 
 
 class ChatBody(BaseModel):
@@ -202,6 +208,40 @@ def conversation_store_service() -> ConversationStore:
         except ValueError:
             raise HTTPException(status_code=503, detail="Conversation encryption configuration is invalid")
     return _conversation_store
+
+
+def configure_live_voice_provider(provider: Any) -> None:
+    """Attach a trusted GPT-Live provider from deployment bootstrap."""
+    global _live_voice_provider
+    if not callable(getattr(provider, "create_session", None)):
+        raise TypeError("Live voice provider must expose create_session")
+    _live_voice_provider = provider
+
+
+def configure_live_voice_from_environment() -> None:
+    """Configure GPT-Live from server-only ULTRON_OPENAI_* environment settings."""
+    configure_live_voice_provider(live_voice_provider_from_environment())
+
+
+@app.post("/v1/voice/session")
+def create_voice_session(body: VoiceSessionBody, owner: dict = Depends(current_owner)):
+    if _live_voice_provider is None:
+        raise HTTPException(status_code=503, detail="Live voice provider is not configured")
+    try:
+        session = _live_voice_provider.create_session(
+            sdp_offer=body.sdp_offer,
+            owner_id=owner["owner_id"],
+        )
+    except LiveVoiceError:
+        raise HTTPException(status_code=502, detail="Live voice session could not be created")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {
+        "session_id": session.session_id,
+        "sdp_answer": session.sdp_answer,
+        "model": session.model,
+        "voice": session.voice,
+    }
 
 
 @app.post("/v1/conversations", status_code=status.HTTP_201_CREATED)
