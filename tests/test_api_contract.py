@@ -5,6 +5,7 @@ class ApiContractTests(unittest.TestCase):
     def test_health_and_owner_routes_are_registered(self):
         paths = app.openapi()["paths"]
         self.assertIn("/health", paths)
+        self.assertIn("/ready", paths)
         self.assertIn("/v1/chat", paths)
         self.assertIn("/v1/voice/session", paths)
         self.assertIn("/v1/voice/ice-servers", paths)
