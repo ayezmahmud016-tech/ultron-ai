@@ -213,3 +213,22 @@ This is a single-host, in-process worker foundation, not a production distribute
 `ultron_core.skill_registry.SkillRegistry` validates the curated `skills/manifest.json` inventory without importing or executing any skill code. It checks repository-relative paths, file presence, HTTPS source URLs, matching skill frontmatter, unique names, and the staged review status.
 
 The authenticated `GET /v1/skills` endpoint exposes a safe inventory and review summary. The current seven upstream instruction packages remain `staged-review-required`; the registry explicitly reports `activation_enabled: false`. They can be read as guidance during development, but they are not live agents, executable plugins, or runtime capabilities. Activation requires a separate security review and trusted adapter implementation.
+
+## Per-agent isolated workspaces (Phase 9 foundation)
+
+`ultron_core.workspace.WorkspaceManager` provides a narrow file interface for each agent:
+- Each agent gets a separate directory under a deployment-configured workspace root.
+- `WorkspaceHandle` exposes only that agent's own read, write, and list operations.
+- Cross-agent reads/writes require an explicit `WorkspaceGrant` enforced through the Supreme Agent core's existing permission policy.
+- Relative paths reject traversal, absolute paths, hidden/system files, and symbolic links.
+- Writes use private file permissions and atomic replacement; configurable file-size limits apply.
+- The workspace API does not expose arbitrary host paths, shell commands, or credentials.
+
+Example after registering agents:
+```python
+manager = core.create_workspace_manager("/var/lib/ultron/workspaces")
+research_workspace = WorkspaceHandle(manager, "research-agent")
+research_workspace.write_text("reports/summary.txt", "Draft findings")
+```
+
+The workspace root must be owned by the ULTRON service account and excluded from public web roots. This is an application-level file boundary, not an OS/container security boundary. Run untrusted or third-party adapters in separate OS processes/containers with restricted mounts and credentials before production use. Do not mount the repository, host home directory, or secret store into agent workspaces.
