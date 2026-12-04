@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var passwordField: EditText
     private lateinit var statusText: TextView
     private var tokens: OwnerTokens? = null
+    private val settings by lazy { getSharedPreferences("ultron_app_settings", MODE_PRIVATE) }
 
     private val microphonePermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -61,10 +62,12 @@ class MainActivity : ComponentActivity() {
         serverField = EditText(this).apply {
             hint = "ULTRON server URL (https://...)"
             setSingleLine(true)
+            setText(settings.getString("server_url", ""))
         }
         usernameField = EditText(this).apply {
             hint = "Owner username"
             setSingleLine(true)
+            setText(settings.getString("owner_username", ""))
         }
         passwordField = EditText(this).apply {
             hint = "Owner password"
@@ -120,6 +123,10 @@ class MainActivity : ComponentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) { api.login(baseUrl, username, password) }
                 tokenStore.save(result)
+                settings.edit()
+                    .putString("server_url", baseUrl)
+                    .putString("owner_username", username)
+                    .apply()
                 tokens = result
                 passwordField.text.clear()
                 showStatus("Signed in. Tap Start voice when ready.")
