@@ -78,6 +78,14 @@ class OpenAILiveVoiceProvider:
             return obj.get(name)
         return getattr(obj, name, None)
 
+    def hangup_session(self, session_id: str) -> None:
+        if not isinstance(session_id, str) or not session_id.strip() or len(session_id) > 128:
+            raise ValueError("A valid Live session ID is required")
+        try:
+            self._client.live.sessions.hangup(session_id)
+        except Exception:
+            raise LiveVoiceError("Live voice session could not be ended") from None
+
     def create_session(self, *, sdp_offer: str, owner_id: str) -> LiveVoiceSession:
         if not isinstance(sdp_offer, str) or not sdp_offer.strip() or len(sdp_offer) > 100_000:
             raise ValueError("A valid WebRTC SDP offer is required")
