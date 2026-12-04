@@ -528,3 +528,23 @@ This requires a Linux kernel with pidfd support (Linux 5.3 or newer) and a Pytho
 runtime exposing \`os.pidfd_open\`. Unsupported systems fail closed rather than
 falling back to PID-only authorization. The pidfd does not replace cgroup membership
 verification, the vault's exact grant check, or the per-container socket boundary.
+
+
+## Container credential host preflight (Phase 19)
+
+\`inspect_container_credential_host()\` checks Linux, \`SO_PEERCRED\`, \`pidfd_open\`,
+readable host \`/proc/self/cgroup\`, Docker daemon availability, supported Docker
+cgroup drivers/versions, and rejects Docker security modes identified as rootless or
+user-namespace remapped. \`require_container_credential_host()\` raises a generic
+preflight error if any required check fails.
+
+The \`DockerExecutionSupervisor\` now runs this preflight automatically on the first
+task execution whenever a credential vault is configured. If the host is unsupported
+or Docker cannot be inspected, the container is not launched and credentials are
+not exposed. The successful report is cached for that supervisor instance; restart
+the deployment to re-run preflight after changing Docker or host configuration.
+
+Preflight is a compatibility check, not proof that every container cgroup is correct.
+At request time the broker still checks the actual peer PID against the full Docker
+container ID and exact UID/GID. Any mismatch is denied. Rootless Docker and user
+namespace remapping remain unsupported by the default configuration.
