@@ -54,6 +54,6 @@ quickly; the app rotates the refresh token before each new voice session.
 - This starter UI is not a polished production dashboard and has no release
   signing configuration.
 
-Do not use an HTTP server on a public network. Cleartext HTTP is allowed only for
-local emulator/development addresses by the API client. Keep server keys in the
+All API connections from the Android app require HTTPS. Use a trusted TLS endpoint
+for development as well as production. Keep server keys in the
 server's secret manager, never in Android resources, assets, Gradle files, or APKs.
