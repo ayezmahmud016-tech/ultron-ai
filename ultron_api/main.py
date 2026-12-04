@@ -23,6 +23,7 @@ from ultron_core.credential_vault import CredentialVault, VaultError
 from ultron_core.ai_provider import AIProviderError, AIResponse, openai_provider_from_environment
 from ultron_core.conversation_store import ConversationStore, ConversationStoreError
 from ultron_core.live_voice import LiveVoiceError, OpenAILiveVoiceProvider, live_voice_provider_from_environment
+from ultron_core.live_session_registry import LiveSessionRegistry, LiveSessionRegistryError
 
 app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
@@ -33,6 +34,7 @@ _vault: CredentialVault | None = None
 _ai_provider: Any | None = None
 _conversation_store: ConversationStore | None = None
 _live_voice_provider: Any | None = None
+_live_session_registry: LiveSessionRegistry | None = None
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -210,6 +212,26 @@ def conversation_store_service() -> ConversationStore:
     return _conversation_store
 
 
+def configure_live_session_registry(registry: LiveSessionRegistry) -> None:
+    """Attach a session registry created by trusted deployment bootstrap."""
+    global _live_session_registry
+    if not callable(getattr(registry, "is_active_owner", None)):
+        raise TypeError("Live session registry is invalid")
+    _live_session_registry = registry
+
+
+def live_session_registry_service() -> LiveSessionRegistry:
+    global _live_session_registry
+    if _live_session_registry is None:
+        try:
+            _live_session_registry = LiveSessionRegistry(
+                os.environ.get("ULTRON_LIVE_SESSION_DB", "data/ultron-live-sessions.sqlite3")
+            )
+        except (OSError, ValueError):
+            raise HTTPException(status_code=503, detail="Live session registry is unavailable")
+    return _live_session_registry
+
+
 def configure_live_voice_provider(provider: Any) -> None:
     """Attach a trusted GPT-Live provider from deployment bootstrap."""
     global _live_voice_provider
@@ -236,6 +258,14 @@ def create_voice_session(body: VoiceSessionBody, owner: dict = Depends(current_o
         raise HTTPException(status_code=502, detail="Live voice session could not be created")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    try:
+        live_session_registry_service().register(owner["owner_id"], session.session_id)
+    except LiveSessionRegistryError:
+        try:
+            _live_voice_provider.hangup_session(session.session_id)
+        except Exception:
+            pass
+        raise HTTPException(status_code=503, detail="Live voice session could not be registered")
     return {
         "session_id": session.session_id,
         "sdp_answer": session.sdp_answer,
@@ -243,6 +273,26 @@ def create_voice_session(body: VoiceSessionBody, owner: dict = Depends(current_o
         "voice": session.voice,
         "ai_generated_voice": True,
     }
+
+
+@app.get("/v1/voice/sessions")
+def list_voice_sessions(owner: dict = Depends(current_owner)):
+    return {"sessions": live_session_registry_service().list_active(owner["owner_id"])}
+
+
+@app.delete("/v1/voice/session/{session_id}")
+def end_voice_session(session_id: str, owner: dict = Depends(current_owner)):
+    registry = live_session_registry_service()
+    if not registry.is_active_owner(owner["owner_id"], session_id):
+        raise HTTPException(status_code=404, detail="Live voice session not found")
+    if _live_voice_provider is None:
+        raise HTTPException(status_code=503, detail="Live voice provider is not configured")
+    try:
+        _live_voice_provider.hangup_session(session_id)
+    except LiveVoiceError:
+        raise HTTPException(status_code=502, detail="Live voice session could not be ended")
+    registry.mark_ended(owner["owner_id"], session_id)
+    return {"ended": True, "session_id": session_id}
 
 
 @app.post("/v1/conversations", status_code=status.HTTP_201_CREATED)
