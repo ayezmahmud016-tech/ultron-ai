@@ -17,6 +17,7 @@ class SupremeAgentCore:
         self._approvals: dict[str, Approval] = {}
         self._used_approval_nonces: set[str] = set()
         self._grants: list[WorkspaceGrant] = []
+        self._workspace_manager: Any | None = None
         self._audit: list[dict[str, Any]] = []
 
     @property
@@ -137,7 +138,13 @@ class SupremeAgentCore:
             self._store.save_task(task, created_at=int(time()), updated_at=int(time()))
         self._record("task_dispatched", task_id=task_id, agent_id=agent.agent_id)
         try:
-            raw = agent.adapter.run(dict(task.input_data))
+            contextual_runner = getattr(agent.adapter, "run_with_context", None)
+            if callable(contextual_runner) and self._workspace_manager is not None:
+                from .workspace import WorkspaceHandle
+                workspace = WorkspaceHandle(self._workspace_manager, agent.agent_id)
+                raw = contextual_runner(dict(task.input_data), workspace=workspace)
+            else:
+                raw = agent.adapter.run(dict(task.input_data))
             if not isinstance(raw, Mapping):
                 raise TypeError("Agent adapter must return a mapping")
             result = TaskResult(task_id, agent.agent_id, bool(raw.get("success", True)),
@@ -285,11 +292,13 @@ class SupremeAgentCore:
     def create_workspace_manager(self, root: str, *, max_file_bytes: int = 2_000_000):
         """Create a file workspace manager bound to this core's grant policy."""
         from .workspace import WorkspaceManager
-        return WorkspaceManager(
+        manager = WorkspaceManager(
             root, self.authorize_workspace_access,
             workspace_id=lambda agent_id: self._get_agent(agent_id).workspace_id,
             max_file_bytes=max_file_bytes,
         )
+        self._workspace_manager = manager
+        return manager
 
     def authorize_workspace_access(self, agent_id: str, target_workspace_id: str,
                                    operation: str, now_epoch: int | None = None) -> None:
