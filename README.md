@@ -671,3 +671,20 @@ billed separately. See the official
 [GPT-Live guide](https://developers.openai.com/api/docs/guides/live),
 [session management](https://developers.openai.com/api/docs/guides/live-conversations),
 and [Live API reference](https://developers.openai.com/api/reference/python/resources/live/methods/create).
+
+
+## Live voice session ownership and shutdown (Phase 23)
+
+ULTRON records each created Live session ID against the authenticated owner in a
+private SQLite registry. If the registry cannot record a newly created session,
+the API attempts to hang it up instead of returning an untracked session. Owners
+can list their active sessions with \`GET /v1/voice/sessions\` and end one with
+\`DELETE /v1/voice/session/{session_id}\`. A different owner receives not-found and
+cannot terminate another owner's session. The registry stores session metadata only,
+not SDP or audio.
+
+The mobile client should call the hangup endpoint when the user ends a voice
+conversation or signs out, and should also close its local WebRTC peer connection.
+Unexpected network loss can leave a registry entry until manually reconciled; a
+production deployment still needs stale-session reconciliation, distributed rate
+limits, and monitoring of provider-side session usage.
