@@ -19,12 +19,14 @@ from ultron_core.policy import PolicyError
 from ultron_core.models import WorkspaceGrant
 from ultron_core.runtime import WorkerSupervisor
 from ultron_core.skill_registry import SkillRegistry, SkillRegistryError
+from ultron_core.credential_vault import CredentialVault, VaultError
 
 app = FastAPI(title="ULTRON API", version="0.2.0", docs_url="/docs", redoc_url=None)
 _auth: OwnerAuthService | None = None
 _core: SupremeAgentCore | None = None
 _signer: ApprovalTokenSigner | None = None
 _worker_supervisor: WorkerSupervisor | None = None
+_vault: CredentialVault | None = None
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -66,6 +68,24 @@ def configure_worker_supervisor(supervisor: WorkerSupervisor, *, start: bool = T
         supervisor.start()
 
 
+def credential_vault() -> CredentialVault:
+    global _vault
+    if _vault is None:
+        key = os.environ.get("ULTRON_VAULT_ENCRYPTION_KEY")
+        if not key:
+            raise HTTPException(status_code=503, detail="Credential vault is not configured")
+        try:
+            _vault = CredentialVault(os.environ.get("ULTRON_VAULT_DB", "data/ultron-vault.sqlite3"), key)
+        except ValueError:
+            raise HTTPException(status_code=503, detail="Credential vault configuration is invalid")
+    return _vault
+
+
+def configure_credential_vault(vault: CredentialVault) -> None:
+    global _vault
+    _vault = vault
+
+
 def approval_signer() -> ApprovalTokenSigner:
     global _signer
     if _signer is None:
@@ -74,6 +94,18 @@ def approval_signer() -> ApprovalTokenSigner:
             raise HTTPException(status_code=503, detail="Owner approval signing is not configured")
         _signer = ApprovalTokenSigner(secret)
     return _signer
+
+
+class StoreCredentialBody(BaseModel):
+    name: str = Field(min_length=2, max_length=128)
+    secret_value: str = Field(min_length=1, max_length=65536)
+
+
+class CredentialGrantBody(BaseModel):
+    credential_id: str = Field(min_length=8, max_length=128)
+    agent_id: str = Field(min_length=3, max_length=64)
+    purpose: str = Field(min_length=2, max_length=64)
+    expires_at: int | None = None
 
 
 class LoginBody(BaseModel):
@@ -177,6 +209,49 @@ def list_skills(owner: dict = Depends(current_owner)):
             for entry in registry.list_skills()
         ],
     }
+
+
+@app.get("/v1/credentials")
+def list_credentials(owner: dict = Depends(current_owner)):
+    return {"credentials": credential_vault().list_credentials()}
+
+
+@app.post("/v1/credentials", status_code=status.HTTP_201_CREATED)
+def store_credential(body: StoreCredentialBody, owner: dict = Depends(current_owner)):
+    try:
+        return credential_vault().store(body.name, body.secret_value)
+    except VaultError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.delete("/v1/credentials/{credential_id}")
+def revoke_credential(credential_id: str, owner: dict = Depends(current_owner)):
+    if not credential_vault().revoke_credential(credential_id):
+        raise HTTPException(status_code=404, detail="Credential not found or already revoked")
+    return {"revoked": True, "credential_id": credential_id}
+
+
+@app.get("/v1/credential-grants")
+def list_credential_grants(owner: dict = Depends(current_owner)):
+    return {"grants": credential_vault().list_grants()}
+
+
+@app.post("/v1/credential-grants", status_code=status.HTTP_201_CREATED)
+def create_credential_grant(body: CredentialGrantBody, owner: dict = Depends(current_owner)):
+    agent_ids = {agent["agent_id"] for agent in core_service().list_agents()}
+    if body.agent_id not in agent_ids:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    try:
+        return credential_vault().grant(body.credential_id, body.agent_id, body.purpose, body.expires_at)
+    except VaultError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.delete("/v1/credential-grants/{grant_id}")
+def revoke_credential_grant(grant_id: str, owner: dict = Depends(current_owner)):
+    if not credential_vault().revoke_grant(grant_id):
+        raise HTTPException(status_code=404, detail="Credential grant not found")
+    return {"revoked": True, "grant_id": grant_id}
 
 
 @app.get("/v1/agents")
